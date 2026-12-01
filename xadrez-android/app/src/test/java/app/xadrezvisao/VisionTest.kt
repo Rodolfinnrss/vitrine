@@ -145,6 +145,18 @@ class VisionTest {
         return RgbImage(img.width, img.height, px)
     }
 
+    /** Com só um estilo aprendido, um app com peças bem diferentes deve pedir calibração. */
+    @Test
+    fun asksToCalibrateUnknownPieceStyle() {
+        val all = fixtures()
+        val reader = BoardReader(null)
+        assertTrue(reader.read(load(all.first { it.theme == "green" && it.name == "start_wb" }.file), true, Orientation.AUTO) is ReadOutcome.Ok)
+        for (fx in all.filter { it.theme in setOf("brown", "blue") && !it.name.startsWith("start") }) {
+            val out = reader.read(load(fx.file), fx.whiteBottom, Orientation.AUTO)
+            assertTrue(fx.file.name, out is ReadOutcome.Fail && out.message.contains("POSIÇÃO INICIAL"))
+        }
+    }
+
     /** Calibra num tamanho de tela e lê em outro (outro celular) e com ruído (JPEG). */
     @Test
     fun robustToScaleAndNoise() {

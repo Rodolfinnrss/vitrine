@@ -66,7 +66,7 @@ class BoardReader(private val templatesFile: File?) {
             )
         }
         val rec = PieceClassifier.classify(feats, sets)!!
-        if (rec.meanDistance > MAX_MEAN_DISTANCE) {
+        if (rec.pieceDistance > MAX_PIECE_DISTANCE) {
             return ReadOutcome.Fail(
                 "Estas peças não parecem com nenhum estilo que aprendi. Mostre uma partida na " +
                     "POSIÇÃO INICIAL neste app e toque de novo para eu aprender.",
@@ -86,7 +86,8 @@ class BoardReader(private val templatesFile: File?) {
     }
 
     companion object {
-        const val MAX_MEAN_DISTANCE = 0.30
+        /** Acima disso (média nas casas com peça) o estilo das peças não foi aprendido. */
+        const val MAX_PIECE_DISTANCE = 0.25
 
         /**
          * Brancas embaixo? Usa a configuração, ou (automático) a cor do usuário embaixo, como fazem

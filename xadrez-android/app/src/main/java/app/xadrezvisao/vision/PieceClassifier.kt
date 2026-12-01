@@ -28,7 +28,15 @@ class Recognition(
     val meanDistance: Double,
     /** casas com reconhecimento duvidoso. */
     val uncertain: List<Int>,
-)
+) {
+    /** distância média só nas casas com peça (mede se o estilo de peças é conhecido). */
+    val pieceDistance: Double
+        get() {
+            val occ = (0 until 64).filter { pieces[it] != '.' }
+            if (occ.isEmpty()) return 0.0
+            return occ.sumOf { classDist[it][PIECE_CLASSES.indexOf(pieces[it])] } / occ.size
+        }
+}
 
 object PieceClassifier {
     private const val MAX_SETS = 8
