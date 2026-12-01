@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.Image
@@ -195,16 +196,30 @@ class CaptureService : Service() {
         busy = true
         lastUserWhite = userIsWhite
         lastFlip = false
-        ov.setHiddenForCapture(true)
-        val hiddenAt = SystemClock.uptimeMillis()
-        captureHandler.post { waitForFrame(hiddenAt, hiddenAt + 900) }
+        val panelRect = ov.panelRectOnScreen()
+        // Guarda como a região do painel aparece AGORA (com o painel) para saber quando ele sumiu.
+        captureHandler.post {
+            val withPanel = latest?.let { sampleRegion(it, panelRect) }
+            main.post {
+                ov.setHiddenForCapture(true)
+                val hiddenAt = SystemClock.uptimeMillis()
+                captureHandler.post { waitForFrame(withPanel, panelRect, hiddenAt, hiddenAt + 2000) }
+            }
+        }
     }
 
-    /** Espera um quadro posterior ao sumiço do painel (para ele não sair no print). */
-    private fun waitForFrame(hiddenAt: Long, deadline: Long) {
+    /**
+     * Espera um quadro em que o painel já sumiu (a região dele mudou), para o painel não
+     * cobrir o tabuleiro no print. Não dá para confiar só no tempo: em aparelhos lentos ou
+     * durante a animação do toque ainda chegam quadros com o painel.
+     */
+    private fun waitForFrame(withPanel: IntArray?, panelRect: Rect, hiddenAt: Long, deadline: Long) {
         val now = SystemClock.uptimeMillis()
-        if (latestAt < hiddenAt + 90 && now < deadline) {
-            captureHandler.postDelayed({ waitForFrame(hiddenAt, deadline) }, 25)
+        val frame = latest
+        val ready = frame != null && latestAt > hiddenAt &&
+            (withPanel == null || regionChanged(sampleRegion(frame, panelRect), withPanel))
+        if (!ready && now < deadline) {
+            captureHandler.postDelayed({ waitForFrame(withPanel, panelRect, hiddenAt, deadline) }, 25)
             return
         }
         val img = latest?.let { toRgb(it) }
@@ -236,6 +251,7 @@ class CaptureService : Service() {
         val flip = lastFlip
         val scale = width / img.width.toFloat()
         worker.execute {
+            if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) saveDebugCapture(img)
             val result: Analysis = try {
                 AppState.analyzer(this).analyze(img, userWhite, settings.orientation, settings.movetimeMs, settings.lines, flip)
             } catch (e: Throwable) {
@@ -246,6 +262,43 @@ class CaptureService : Service() {
                 overlay?.showResult(result, scale)
             }
         }
+    }
+
+    /** Só em builds de depuração: guarda o último quadro analisado para diagnóstico. */
+    private fun saveDebugCapture(img: RgbImage) {
+        runCatching {
+            val bmp = android.graphics.Bitmap.createBitmap(img.pixels, img.width, img.height, android.graphics.Bitmap.Config.ARGB_8888)
+            java.io.File(getExternalFilesDir(null), "ultima_captura.png").outputStream().use {
+                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+            bmp.recycle()
+        }
+    }
+
+    /** Brilho de uma grade 16x16 de pontos dentro de [r] (coordenadas da tela). */
+    private fun sampleRegion(image: Image, r: Rect): IntArray? = try {
+        val plane = image.planes[0]
+        val ps = plane.pixelStride
+        val rs = plane.rowStride
+        val buf = plane.buffer
+        val sx = image.width / width.toFloat()
+        val sy = image.height / height.toFloat()
+        val n = 16
+        IntArray(n * n) { k ->
+            val x = ((r.left + (r.width() * ((k % n) + 0.5f) / n)) * sx).toInt().coerceIn(0, image.width - 1)
+            val y = ((r.top + (r.height() * ((k / n) + 0.5f) / n)) * sy).toInt().coerceIn(0, image.height - 1)
+            val o = y * rs + x * ps
+            (buf.get(o).toInt() and 0xFF) + (buf.get(o + 1).toInt() and 0xFF) + (buf.get(o + 2).toInt() and 0xFF)
+        }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun regionChanged(now: IntArray?, before: IntArray): Boolean {
+        if (now == null) return true
+        var changed = 0
+        for (i in now.indices) if (kotlin.math.abs(now[i] - before[i]) > 45) changed++
+        return changed > now.size / 5
     }
 
     /** RGBA_8888 → ARGB. Linha a linha, porque a última linha do buffer pode não ter o padding. */

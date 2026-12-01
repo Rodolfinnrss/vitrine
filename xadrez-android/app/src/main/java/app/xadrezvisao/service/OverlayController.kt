@@ -190,9 +190,11 @@ class OverlayController(
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(8), 0, 0)
         }
-        actions.addView(smallButton("⇅ Girar tabuleiro", Color.rgb(70, 70, 70), Color.WHITE) { onFlip() },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
-        actions.addView(smallButton("Ocultar", Color.rgb(70, 70, 70), Color.WHITE) { clearResult() })
+        val grey = Color.rgb(70, 70, 70)
+        val weight = { LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) } }
+        actions.addView(smallButton("⇅ Girar", grey, Color.WHITE) { onFlip() }, weight())
+        actions.addView(smallButton("▦ Leitura", grey, Color.WHITE) { toggleMini() }, weight())
+        actions.addView(smallButton("Ocultar", grey, Color.WHITE) { clearResult() })
         resultBox.addView(actions)
         panel.addView(resultBox, LinearLayout.LayoutParams(dp(232), LinearLayout.LayoutParams.WRAP_CONTENT))
     }
@@ -209,6 +211,13 @@ class OverlayController(
         runCatching { wm.removeView(panel) }
         runCatching { wm.removeView(arrow) }
         shown = false
+    }
+
+    /** Retângulo do painel na tela (pixels). */
+    fun panelRectOnScreen(): android.graphics.Rect {
+        val loc = IntArray(2)
+        panel.getLocationOnScreen(loc)
+        return android.graphics.Rect(loc[0], loc[1], loc[0] + panel.width, loc[1] + panel.height)
     }
 
     /** Esconde tudo durante a captura, para o print não incluir o próprio painel. */
@@ -231,7 +240,53 @@ class OverlayController(
         arrow.show(null, 1f)
     }
 
+    private var lastReading: Analysis? = null
+
+    /** Mostra/esconde o mini-tabuleiro com a posição lida. */
+    private fun toggleMini() {
+        val a = lastReading ?: return
+        if (mini.visibility == View.VISIBLE) mini.show(null, -1, -1) else {
+            val best = a.moves.firstOrNull()
+            mini.show(a.reading, best?.from ?: -1, best?.to ?: -1)
+        }
+        panel.post { keepOffBoard(a, lastScale) }
+    }
+
+    private var lastScale = 1f
+
+    /**
+     * Se o painel estiver em cima do tabuleiro, move-o para cima ou para baixo do tabuleiro
+     * (onde couber), para não esconder a seta.
+     */
+    private fun keepOffBoard(a: Analysis, scale: Float) {
+        val b = a.location ?: return
+        if (!shown) return
+        val boardTop = (b.top * scale).toInt()
+        val boardBottom = (b.bottom * scale).toInt()
+        val boardLeft = (b.left * scale).toInt()
+        val boardRight = (b.right * scale).toInt()
+        val r = panelRectOnScreen()
+        val overlaps = r.left < boardRight && r.right > boardLeft && r.top < boardBottom && r.bottom > boardTop
+        if (!overlaps) return
+        val screenH = context.resources.displayMetrics.heightPixels
+        val h = panel.height
+        val gap = dp(6)
+        // A posição da janela (y) é relativa à área de layout; ajustamos pela diferença atual.
+        val offset = r.top - panelParams.y
+        val below = boardBottom + gap
+        val above = boardTop - gap - h
+        val newTop = when {
+            below + h <= screenH -> below
+            above >= 0 -> above
+            else -> return
+        }
+        panelParams.y = newTop - offset
+        wm.updateViewLayout(panel, panelParams)
+    }
+
     fun showResult(a: Analysis, captureToScreen: Float) {
+        lastReading = a
+        lastScale = captureToScreen
         btnWhite.isEnabled = true
         btnBlack.isEnabled = true
         btnWhite.alpha = 1f
@@ -242,8 +297,11 @@ class OverlayController(
         title.text = if (ok) ResultFormatter.title(a) else "Não consegui analisar"
         details.text = ResultFormatter.details(a)
         val best = a.moves.firstOrNull()
-        mini.show(a.reading, best?.from ?: -1, best?.to ?: -1)
+        // Mini-tabuleiro só quando ajuda a entender um problema (o botão "Leitura" mostra sempre).
+        val doubtful = a.error != null || (a.reading?.uncertain?.isNotEmpty() == true)
+        mini.show(if (doubtful) a.reading else null, best?.from ?: -1, best?.to ?: -1)
         arrow.show(a, captureToScreen)
+        panel.post { keepOffBoard(a, captureToScreen) }
     }
 
     fun showMessage(message: String) {

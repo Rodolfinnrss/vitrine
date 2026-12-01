@@ -2,6 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/fundo"
     android:fitsSystemWindows="true">
 
     <LinearLayout
@@ -38,6 +39,7 @@
             android:textSize="14sp" />
 
         <Button
+            android:textAllCaps="false"
             android:id="@+id/btnOverlay"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -45,6 +47,7 @@
             android:text="1. Permitir sobreposição" />
 
         <Button
+            android:textAllCaps="false"
             android:id="@+id/btnStart"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -69,10 +72,10 @@
             android:layout_height="wrap_content"
             android:orientation="horizontal">
 
-            <RadioButton android:id="@+id/t1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1 s" />
-            <RadioButton android:id="@+id/t2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="2 s" />
-            <RadioButton android:id="@+id/t4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="4 s" />
-            <RadioButton android:id="@+id/t8" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="8 s" />
+            <RadioButton android:id="@+id/t1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1 s" android:textColor="@color/texto" android:textSize="15sp" />
+            <RadioButton android:id="@+id/t2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="2 s" android:textColor="@color/texto" android:textSize="15sp" />
+            <RadioButton android:id="@+id/t4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="4 s" android:textColor="@color/texto" android:textSize="15sp" />
+            <RadioButton android:id="@+id/t8" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="8 s" android:textColor="@color/texto" android:textSize="15sp" />
         </RadioGroup>
 
         <TextView
@@ -89,9 +92,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
 
-            <RadioButton android:id="@+id/oAuto" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Automática (minha cor embaixo)" />
-            <RadioButton android:id="@+id/oWhite" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sempre brancas embaixo" />
-            <RadioButton android:id="@+id/oBlack" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sempre pretas embaixo" />
+            <RadioButton android:id="@+id/oAuto" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Automática (minha cor embaixo)" android:textColor="@color/texto" android:textSize="15sp" />
+            <RadioButton android:id="@+id/oWhite" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sempre brancas embaixo" android:textColor="@color/texto" android:textSize="15sp" />
+            <RadioButton android:id="@+id/oBlack" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sempre pretas embaixo" android:textColor="@color/texto" android:textSize="15sp" />
         </RadioGroup>
 
         <CheckBox
@@ -99,7 +102,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="Mostrar também 2º e 3º melhores lances" />
+            android:text="Mostrar também 2º e 3º melhores lances"
+            android:textColor="@color/texto" />
 
         <TextView
             android:id="@+id/txtStyles"
@@ -110,6 +114,7 @@
             android:textSize="14sp" />
 
         <Button
+            android:textAllCaps="false"
             android:id="@+id/btnForget"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
@@ -139,6 +144,7 @@
             android:orientation="horizontal">
 
             <Button
+            android:textAllCaps="false"
                 android:id="@+id/btnPickWhite"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -146,6 +152,7 @@
                 android:text="Print: sou ♔ brancas" />
 
             <Button
+            android:textAllCaps="false"
                 android:id="@+id/btnPickBlack"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"

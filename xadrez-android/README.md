@@ -22,10 +22,12 @@ Também é possível analisar um **print** da galeria ou compartilhar um print c
 
 ### Dicas
 
-- O painel pode ser arrastado pela barra "⠿ Xadrez Visão". O ✕ fecha o painel e para a captura.
-- O mini-tabuleiro no painel mostra a posição que o app leu; casas com dúvida ficam com borda vermelha.
-- **⇅ Girar tabuleiro** refaz a análise com o tabuleiro na orientação oposta (útil se a leitura de
-  quem está embaixo errou). Também dá para fixar a orientação nas configurações.
+- O painel pode ser arrastado pela barra "⠿ Xadrez Visão" e sai sozinho de cima do tabuleiro quando
+  mostra o resultado. O ✕ fecha o painel e para a captura.
+- **▦ Leitura** mostra um mini-tabuleiro com a posição que o app leu (abre sozinho se algo der errado);
+  casas com dúvida ficam com borda vermelha.
+- **⇅ Girar** refaz a análise com o tabuleiro na orientação oposta (útil se a leitura de quem está
+  embaixo errou). Também dá para fixar a orientação nas configurações.
 - Roque é deduzido pela posição do rei e das torres; captura *en passant* não é considerada.
 
 ## Como funciona
