@@ -6,3 +6,4 @@ app/src/main/jniLibs/
 app/src/main/assets/*.nnue
 app/src/test/fixtures/
 XadrezVisao.apk
+app/src/test/fixtures-real/

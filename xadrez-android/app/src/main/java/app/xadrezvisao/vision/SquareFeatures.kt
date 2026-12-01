@@ -53,29 +53,97 @@ object SquareExtractor {
     private const val WORK = 64
     private const val RING = 3
 
-    /** Extrai as 64 casas, na ordem da tela: índice = linha * 8 + coluna (linha 0 = topo). */
-    fun extractAll(img: RgbImage, loc: BoardLocation): Array<SquareFeatures> =
-        Array(64) { k ->
+    /**
+     * Extrai as 64 casas, na ordem da tela: índice = linha * 8 + coluna (linha 0 = topo).
+     * Antes, monta um "modelo de casa vazia" para as casas claras e outro para as escuras
+     * (mediana, pixel a pixel, das casas mais claramente vazias). Isso aprende molduras em
+     * relevo, texturas e degradês do tema, que enganariam um fundo de cor única.
+     */
+    fun extractAll(img: RgbImage, loc: BoardLocation): Array<SquareFeatures> {
+        val squares = Array(64) { k ->
             val r = k / 8
             val c = k % 8
-            extract(img, loc.cellLeft(c), loc.cellTop(r), loc.cellW, loc.cellH)
+            cropSquare(img, loc.cellLeft(c), loc.cellTop(r), loc.cellW, loc.cellH)
         }
+        val models = Array(2) { parity -> emptyModel(squares, parity) }
+        return Array(64) { k -> features(squares[k], models[(k / 8 + k % 8) % 2]) }
+    }
 
-    fun extract(img: RgbImage, x0: Double, y0: Double, w: Double, h: Double): SquareFeatures {
+    fun extract(img: RgbImage, x0: Double, y0: Double, w: Double, h: Double): SquareFeatures =
+        features(cropSquare(img, x0, y0, w, h), null)
+
+    private fun cropSquare(img: RgbImage, x0: Double, y0: Double, w: Double, h: Double): IntArray {
         val m = 0.03
-        val cx0 = x0 + m * w
-        val cy0 = y0 + m * h
-        val cw = w * (1 - 2 * m)
-        val ch = h * (1 - 2 * m)
-        val px = resample(img, cx0, cy0, cw, ch)
+        return resample(img, x0 + m * w, y0 + m * h, w * (1 - 2 * m), h * (1 - 2 * m))
+    }
 
-        // Cor de fundo da casa = mediana do anel externo (funciona também em casas destacadas).
-        val ringIdx = ArrayList<Int>(WORK * RING * 4)
+    private val ringIdx: IntArray by lazy {
+        val l = ArrayList<Int>(WORK * RING * 4)
         for (y in 0 until WORK) for (x in 0 until WORK) {
-            if (x < RING || y < RING || x >= WORK - RING || y >= WORK - RING) ringIdx.add(y * WORK + x)
+            if (x < RING || y < RING || x >= WORK - RING || y >= WORK - RING) l.add(y * WORK + x)
         }
-        val bg = medianColor(px, ringIdx)
-        val dist = FloatArray(WORK * WORK) { colorDist(px[it], bg).toFloat() }
+        l.toIntArray()
+    }
+
+    /** "Agitação" no miolo da casa: baixa em casas vazias, alta onde há peça. */
+    private fun centralEnergy(px: IntArray): Int {
+        var e = 0
+        for (y in 16 until 48) for (x in 16 until 48) {
+            val i = y * WORK + x
+            e += kotlin.math.abs(luma(px[i + 1]) - luma(px[i - 1])) + kotlin.math.abs(luma(px[i + WORK]) - luma(px[i - WORK]))
+        }
+        return e
+    }
+
+    /** Casa vazia "típica" das casas de uma cor (paridade), ou null se não houver casas suficientes. */
+    private fun emptyModel(squares: Array<IntArray>, parity: Int): IntArray? {
+        val idx = (0 until 64).filter { (it / 8 + it % 8) % 2 == parity }
+        val chosen = idx.sortedBy { centralEnergy(squares[it]) }.take(6).map { squares[it] }
+        if (chosen.size < 3) return null
+        val n = chosen.size
+        val r = IntArray(n)
+        val g = IntArray(n)
+        val b = IntArray(n)
+        return IntArray(WORK * WORK) { i ->
+            for (j in 0 until n) {
+                val p = chosen[j][i]
+                r[j] = red(p); g[j] = green(p); b[j] = blue(p)
+            }
+            r.sort(); g.sort(); b.sort()
+            rgb(r[n / 2], g[n / 2], b[n / 2])
+        }
+    }
+
+    private fun features(px: IntArray, model: IntArray?): SquareFeatures {
+        val dist: FloatArray
+        if (model == null) {
+            // Sem modelo: fundo = mediana do anel externo.
+            val bg = medianColor(px, ringIdx.asList())
+            dist = FloatArray(WORK * WORK) { colorDist(px[it], bg).toFloat() }
+        } else {
+            // Com modelo: compara com a casa vazia típica, descontando um desvio de cor uniforme
+            // medido no anel (casas destacadas pelo último lance, xeque etc.).
+            val dr = IntArray(ringIdx.size)
+            val dg = IntArray(ringIdx.size)
+            val db = IntArray(ringIdx.size)
+            for ((j, i) in ringIdx.withIndex()) {
+                dr[j] = red(px[i]) - red(model[i])
+                dg[j] = green(px[i]) - green(model[i])
+                db[j] = blue(px[i]) - blue(model[i])
+            }
+            dr.sort(); dg.sort(); db.sort()
+            val or = dr[dr.size / 2]
+            val og = dg[dg.size / 2]
+            val ob = db[db.size / 2]
+            dist = FloatArray(WORK * WORK) { i ->
+                val p = px[i]
+                val m = model[i]
+                val a = (red(p) - or - red(m)).toFloat()
+                val bb = (green(p) - og - green(m)).toFloat()
+                val c = (blue(p) - ob - blue(m)).toFloat()
+                kotlin.math.sqrt(a * a + bb * bb + c * c)
+            }
+        }
         val ringD = FloatArray(ringIdx.size) { dist[ringIdx[it]] }
         ringD.sort()
         val mad = ringD[ringD.size / 2]
