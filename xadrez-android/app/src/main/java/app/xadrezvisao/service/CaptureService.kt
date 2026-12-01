@@ -31,7 +31,6 @@ import app.xadrezvisao.R
 import app.xadrezvisao.Settings
 import app.xadrezvisao.engine.EngineProvider
 import app.xadrezvisao.ui.MainActivity
-import app.xadrezvisao.vision.ManualRegion
 import app.xadrezvisao.vision.RgbImage
 import java.util.concurrent.Executors
 
@@ -94,7 +93,16 @@ class CaptureService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            overlay = OverlayController(this, ::onAnalyze, ::onFlip, ::stopSelf) { width to height }.also { it.show() }
+            overlay = OverlayController(
+                this,
+                onAnalyze = ::onAnalyze,
+                onFlip = ::onFlip,
+                onStop = { stopSelf() },
+                onMark = ::onMark,
+                onLearn = ::onLearn,
+                onShare = ::onShare,
+                screenSize = { width to height },
+            ).also { it.show() }
             // Prepara o motor em segundo plano para a 1a análise ser rápida.
             worker.execute { runCatching { EngineProvider.get(this) } }
         }
@@ -193,10 +201,108 @@ class CaptureService : Service() {
 
     private fun onAnalyze(userIsWhite: Boolean) {
         if (busy) return
-        val ov = overlay ?: return
         busy = true
         lastUserWhite = userIsWhite
         lastFlip = false
+        captureClean { img ->
+            overlay?.setHiddenForCapture(false)
+            if (img == null) {
+                busy = false
+                overlay?.showMessage("Não consegui capturar a tela. Toque em ✕ e inicie de novo.")
+            } else {
+                lastImage = img
+                runAnalysis(img)
+            }
+        }
+    }
+
+    /** ⬚ Marcar: captura a tela e deixa o usuário marcar o tabuleiro EM CIMA da captura. */
+    private fun onMark() {
+        if (busy) return
+        busy = true
+        captureClean { img ->
+            busy = false
+            if (img == null) {
+                overlay?.setHiddenForCapture(false)
+                overlay?.showMessage("Não consegui capturar a tela. Toque em ✕ e inicie de novo.")
+            } else {
+                lastImage = img
+                overlay?.showSelection(img, isBlack(img)) // o painel continua escondido até terminar
+            }
+        }
+    }
+
+    /** "Aprender peças": usa a última captura como posição inicial. */
+    private fun onLearn() {
+        val img = lastImage ?: return
+        if (busy) return
+        busy = true
+        val region = overlay?.manualRegion(img.width, img.height)
+        worker.execute {
+            val msg = runCatching { AppState.reader(this).learnStartPosition(img, region) }
+                .getOrElse { false to "Erro: ${it.message}" }
+            main.post {
+                busy = false
+                overlay?.showMessage(msg.second, ok = msg.first)
+            }
+        }
+    }
+
+    /** "Enviar captura": salva o que o app capturou na galeria e abre o compartilhar. */
+    private fun onShare() {
+        val img = lastImage ?: return
+        worker.execute {
+            val uri = runCatching { saveToGallery(img) }.getOrNull()
+            main.post {
+                if (uri == null) {
+                    overlay?.showMessage("Não consegui salvar a captura na galeria.")
+                    return@post
+                }
+                val send = Intent(Intent.ACTION_SEND).setType("image/png")
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                runCatching {
+                    startActivity(Intent.createChooser(send, "Enviar captura").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                overlay?.showMessage("Captura salva na galeria (Pictures/XadrezVisao).", ok = true)
+            }
+        }
+    }
+
+    private fun saveToGallery(img: RgbImage): android.net.Uri? {
+        val bmp = android.graphics.Bitmap.createBitmap(img.pixels, img.width, img.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "xadrez_${System.currentTimeMillis()}.png")
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+            if (Build.VERSION.SDK_INT >= 29) put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/XadrezVisao")
+        }
+        val uri = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        contentResolver.openOutputStream(uri)?.use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        bmp.recycle()
+        return uri
+    }
+
+    /** Captura quase toda preta = o app de xadrez bloqueia gravação/print de tela. */
+    private fun isBlack(img: RgbImage): Boolean {
+        var sum = 0L
+        var n = 0
+        val step = maxOf(1, img.pixels.size / 4000)
+        var i = 0
+        while (i < img.pixels.size) {
+            val p = img.pixels[i]
+            sum += ((p shr 16) and 255) + ((p shr 8) and 255) + (p and 255)
+            n++
+            i += step
+        }
+        return sum / (3.0 * n) < 6.0
+    }
+
+    /**
+     * Esconde o painel e a seta, espera um quadro sem eles e entrega a captura (na thread
+     * principal). Quem chama decide quando mostrar o painel de novo.
+     */
+    private fun captureClean(then: (RgbImage?) -> Unit) {
+        val ov = overlay ?: return then(null)
         val panelRect = ov.panelRectOnScreen()
         // Guarda como a região do painel aparece AGORA (com o painel) para saber quando ele sumiu.
         captureHandler.post {
@@ -204,7 +310,7 @@ class CaptureService : Service() {
             main.post {
                 ov.setHiddenForCapture(true)
                 val hiddenAt = SystemClock.uptimeMillis()
-                captureHandler.post { waitForFrame(withPanel, panelRect, hiddenAt, hiddenAt + 2000) }
+                captureHandler.post { waitForFrame(withPanel, panelRect, hiddenAt, hiddenAt + 2000, then) }
             }
         }
     }
@@ -214,26 +320,17 @@ class CaptureService : Service() {
      * cobrir o tabuleiro no print. Não dá para confiar só no tempo: em aparelhos lentos ou
      * durante a animação do toque ainda chegam quadros com o painel.
      */
-    private fun waitForFrame(withPanel: IntArray?, panelRect: Rect, hiddenAt: Long, deadline: Long) {
+    private fun waitForFrame(withPanel: IntArray?, panelRect: Rect, hiddenAt: Long, deadline: Long, then: (RgbImage?) -> Unit) {
         val now = SystemClock.uptimeMillis()
         val frame = latest
         val ready = frame != null && latestAt > hiddenAt &&
             (withPanel == null || regionChanged(sampleRegion(frame, panelRect), withPanel))
         if (!ready && now < deadline) {
-            captureHandler.postDelayed({ waitForFrame(withPanel, panelRect, hiddenAt, deadline) }, 25)
+            captureHandler.postDelayed({ waitForFrame(withPanel, panelRect, hiddenAt, deadline, then) }, 25)
             return
         }
         val img = latest?.let { toRgb(it) }
-        main.post {
-            overlay?.setHiddenForCapture(false)
-            if (img == null) {
-                busy = false
-                overlay?.showMessage("Não consegui capturar a tela. Toque em Parar e inicie de novo.")
-            } else {
-                lastImage = img
-                runAnalysis(img)
-            }
-        }
+        main.post { then(img) }
     }
 
     private fun onFlip() {
@@ -251,11 +348,8 @@ class CaptureService : Service() {
         val userWhite = lastUserWhite
         val flip = lastFlip
         val scale = width / img.width.toFloat()
-        // Tabuleiro marcado à mão (pixels da tela → pixels da captura).
-        val region = ov.manualRegion(width, height)?.let { r ->
-            val k = img.width / width.toFloat()
-            ManualRegion((r.left * k).toInt(), (r.top * k).toInt(), (r.width() * k).toInt())
-        }
+        // Tabuleiro marcado à mão (já em pixels da captura).
+        val region = ov.manualRegion(img.width, img.height)
         worker.execute {
             if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) saveDebugCapture(img)
             val result: Analysis = try {
@@ -263,7 +357,8 @@ class CaptureService : Service() {
             } catch (e: Throwable) {
                 Analysis(userWhite, null, null, emptyList(), null, "Erro: ${e.message}", emptyList())
             }
-            val preview = if (result.location == null) thumbnail(img) else null
+            // Em caso de erro, mostra o que o app enxergou (o tabuleiro achado, ou a tela inteira).
+            val preview = if (result.moves.isEmpty()) thumbnail(img, result.location) else null
             main.post {
                 busy = false
                 overlay?.showResult(result, scale, preview)
@@ -271,12 +366,22 @@ class CaptureService : Service() {
         }
     }
 
-    /** Miniatura da captura (para o usuário ver o que o app enxergou quando não achou o tabuleiro). */
-    private fun thumbnail(img: RgbImage): android.graphics.Bitmap? = runCatching {
+    /** Miniatura da captura: só a área do tabuleiro, se achou, ou a tela inteira. */
+    private fun thumbnail(img: RgbImage, loc: app.xadrezvisao.vision.BoardLocation?): android.graphics.Bitmap? = runCatching {
+        var x0 = 0
+        var y0 = 0
+        var cw = img.width
+        var chh = img.height
+        if (loc != null) {
+            x0 = loc.left.toInt().coerceIn(0, img.width - 1)
+            y0 = loc.top.toInt().coerceIn(0, img.height - 1)
+            cw = (loc.right.toInt() - x0).coerceIn(1, img.width - x0)
+            chh = (loc.bottom.toInt() - y0).coerceIn(1, img.height - y0)
+        }
         val h = 340
-        val w = (img.width * h / img.height).coerceAtLeast(1)
+        val w = (cw * h / chh).coerceIn(1, 1000)
         val px = IntArray(w * h) { k ->
-            img.pixels[((k / w) * img.height / h) * img.width + (k % w) * img.width / w]
+            img.pixels[(y0 + (k / w) * chh / h) * img.width + x0 + (k % w) * cw / w]
         }
         android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888)
     }.getOrNull()

@@ -30,6 +30,12 @@ import kotlin.math.min
 class BoardSelectView(
     context: Context,
     initial: Rect,
+    /** a captura congelada, desenhada ocupando [screenW] x [screenH] (coordenadas da tela). */
+    private val frozen: android.graphics.Bitmap?,
+    private val screenW: Int,
+    private val screenH: Int,
+    /** aviso exibido acima dos botões (ex.: captura preta). */
+    warning: String?,
     private val onConfirm: (Rect) -> Unit,
     private val onAuto: () -> Unit,
     private val onCancel: () -> Unit,
@@ -53,10 +59,13 @@ class BoardSelectView(
         }
         private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 193, 7) }
 
+        private val bmpPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
         override fun onDraw(c: Canvas) {
             getLocationOnScreen(loc)
             c.save()
             c.translate(-loc[0].toFloat(), -loc[1].toFloat())
+            frozen?.let { c.drawBitmap(it, null, RectF(0f, 0f, screenW.toFloat(), screenH.toFloat()), bmpPaint) }
             val w = width + loc[0].toFloat()
             val h = height + loc[1].toFloat()
             c.drawRect(0f, 0f, w, sel.top, dim)
@@ -90,9 +99,16 @@ class BoardSelectView(
             val p = dp(12f).toInt()
             setPadding(p, p, p, p)
         }
+        if (warning != null) bar.addView(TextView(context).apply {
+            text = warning
+            setTextColor(Color.rgb(255, 138, 128))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, 0, 0, dp(8f).toInt())
+        })
         bar.addView(TextView(context).apply {
-            text = "Arraste o quadrado até o tabuleiro e puxe um canto para ajustar o tamanho. " +
-                "Deixe as linhas da grade em cima das divisões das casas."
+            text = "Esta é a imagem que o app capturou. Arraste o quadrado até o tabuleiro e puxe " +
+                "um canto para ajustar o tamanho, com as linhas da grade nas divisões das casas."
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setPadding(0, 0, 0, dp(10f).toInt())

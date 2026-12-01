@@ -17,6 +17,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.xadrezvisao.Analysis
+import app.xadrezvisao.vision.ManualRegion
+import app.xadrezvisao.vision.RgbImage
 import kotlin.math.min
 import app.xadrezvisao.ui.ArrowView
 import app.xadrezvisao.ui.MiniBoardView
@@ -31,7 +33,13 @@ class OverlayController(
     private val onAnalyze: (userIsWhite: Boolean) -> Unit,
     private val onFlip: () -> Unit,
     private val onStop: () -> Unit,
-    /** tamanho real da tela (o mesmo da captura). */
+    /** pede uma captura limpa e chama [showSelection]. */
+    private val onMark: () -> Unit,
+    /** "Aprender peças" com a última captura. */
+    private val onLearn: () -> Unit,
+    /** "Enviar captura". */
+    private val onShare: () -> Unit,
+    /** tamanho real da tela. */
     private val screenSize: () -> Pair<Int, Int>,
 ) {
     private val wm = context.getSystemService(WindowManager::class.java)
@@ -46,6 +54,8 @@ class OverlayController(
     private val btnBlack = Button(context)
     private val markBtn = TextView(context)
     private val capturePreview = ImageView(context)
+    private val failRow = LinearLayout(context)
+    private val learnBtn = Button(context)
     private var selectView: BoardSelectView? = null
     private var shown = false
 
@@ -131,7 +141,7 @@ class OverlayController(
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(10), dp(5), dp(10), dp(5))
-            setOnClickListener { startSelection() }
+            setOnClickListener { if (selectView == null) onMark() }
         }
         updateMarkButton()
         header.addView(handle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -216,6 +226,23 @@ class OverlayController(
         actions.addView(smallButton("▦ Leitura", grey, Color.WHITE) { toggleMini() }, weight())
         actions.addView(smallButton("Ocultar", grey, Color.WHITE) { clearResult() })
         resultBox.addView(actions)
+        failRow.orientation = LinearLayout.HORIZONTAL
+        failRow.setPadding(0, dp(6), 0, 0)
+        failRow.visibility = View.GONE
+        learnBtn.apply {
+            text = "♟ Aprender peças"
+            isAllCaps = false
+            setTextColor(Color.rgb(20, 20, 20))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            background = rounded(Color.rgb(255, 193, 7), 8)
+            minHeight = 0; minimumHeight = 0; minWidth = 0; minimumWidth = 0
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            setOnClickListener { onLearn() }
+        }
+        failRow.addView(learnBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(5) })
+        failRow.addView(smallButton("↗ Enviar captura", Color.rgb(70, 70, 70), Color.WHITE) { onShare() },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        resultBox.addView(failRow)
         panel.addView(resultBox, LinearLayout.LayoutParams(dp(232), LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
@@ -238,47 +265,62 @@ class OverlayController(
     // ------------------------------------------------------------------ marcar o tabuleiro
 
     private fun updateMarkButton() {
-        val (w, h) = screenSize()
-        val on = manualRegion(w, h) != null
+        val on = prefs.contains("rs")
         markBtn.text = if (on) "⬚ Marcado" else "⬚ Marcar"
         markBtn.setTextColor(if (on) Color.rgb(20, 20, 20) else Color.WHITE)
         markBtn.background = rounded(if (on) Color.rgb(255, 193, 7) else Color.rgb(70, 70, 70), 8)
     }
 
-    /** Quadrado marcado pelo usuário (pixels da tela), se for desta orientação/tamanho de tela. */
-    fun manualRegion(screenW: Int, screenH: Int): android.graphics.Rect? {
+    /** Quadrado marcado pelo usuário, em pixels da captura (só vale para capturas desse tamanho). */
+    fun manualRegion(capW: Int, capH: Int): ManualRegion? {
         if (!prefs.contains("rs")) return null
-        if (prefs.getInt("rsw", 0) != screenW || prefs.getInt("rsh", 0) != screenH) return null
-        val l = prefs.getInt("rx", 0)
-        val t = prefs.getInt("ry", 0)
-        val size = prefs.getInt("rs", 0)
-        return android.graphics.Rect(l, t, l + size, t + size)
+        if (prefs.getInt("rcw", 0) != capW || prefs.getInt("rch", 0) != capH) return null
+        return ManualRegion(prefs.getInt("rx", 0), prefs.getInt("ry", 0), prefs.getInt("rs", 0))
     }
 
-    private var lastBoardOnScreen: android.graphics.Rect? = null
+    /** último tabuleiro achado, em pixels da captura. */
+    private var lastBoard: ManualRegion? = null
 
-    private fun startSelection() {
-        if (selectView != null || !shown) return
-        val (w, h) = screenSize()
-        val initial = manualRegion(w, h) ?: lastBoardOnScreen ?: run {
-            val size = (min(w, h) * 0.9).toInt()
-            android.graphics.Rect((w - size) / 2, (h - size) / 2, (w + size) / 2, (h + size) / 2)
+    /** Mostra a captura congelada com o quadrado para o usuário marcar o tabuleiro. */
+    fun showSelection(img: RgbImage, captureIsBlack: Boolean) {
+        if (selectView != null || !shown) {
+            setHiddenForCapture(false)
+            return
         }
+        val (w, h) = screenSize()
+        val k = w / img.width.toFloat() // captura → tela
+        val reg = manualRegion(img.width, img.height) ?: lastBoard ?: run {
+            val size = (min(img.width, img.height) * 0.9).toInt()
+            ManualRegion((img.width - size) / 2, (img.height - size) / 2, size)
+        }
+        val initial = android.graphics.Rect(
+            (reg.left * k).toInt(), (reg.top * k).toInt(),
+            ((reg.left + reg.size) * k).toInt(), ((reg.top + reg.size) * k).toInt(),
+        )
+        val bmp = runCatching {
+            android.graphics.Bitmap.createBitmap(img.pixels, img.width, img.height, android.graphics.Bitmap.Config.ARGB_8888)
+        }.getOrNull()
+        val warning = if (captureIsBlack) "A captura veio PRETA: este app de xadrez bloqueia print/gravação de " +
+            "tela, então não dá para ler o tabuleiro dele. (Ou, no Android, foi escolhido compartilhar " +
+            "\"um app\" em vez da tela inteira: toque em ✕ e inicie de novo escolhendo Tela inteira.)" else null
         setHiddenForCapture(true)
         val v = BoardSelectView(
-            context, initial,
+            context, initial, bmp, w, h, warning,
             onConfirm = { r ->
-                prefs.edit().putInt("rx", r.left).putInt("ry", r.top).putInt("rs", r.width())
-                    .putInt("rsw", w).putInt("rsh", h).apply()
-                endSelection()
+                val inv = img.width / w.toFloat() // tela → captura
+                prefs.edit()
+                    .putInt("rx", (r.left * inv).toInt()).putInt("ry", (r.top * inv).toInt())
+                    .putInt("rs", (r.width() * inv).toInt())
+                    .putInt("rcw", img.width).putInt("rch", img.height).apply()
+                endSelection(bmp)
                 showMessage("Tabuleiro marcado ✓ Agora toque em Brancas ou Pretas.", ok = true)
             },
             onAuto = {
-                prefs.edit().remove("rx").remove("ry").remove("rs").remove("rsw").remove("rsh").apply()
-                endSelection()
+                prefs.edit().remove("rx").remove("ry").remove("rs").remove("rcw").remove("rch").apply()
+                endSelection(bmp)
                 showMessage("Voltei a procurar o tabuleiro sozinho.", ok = true)
             },
-            onCancel = { endSelection() },
+            onCancel = { endSelection(bmp) },
         )
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -287,7 +329,7 @@ class OverlayController(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT,
+            PixelFormat.OPAQUE,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -298,9 +340,11 @@ class OverlayController(
         selectView = v
     }
 
-    private fun endSelection() {
+    @Suppress("UNUSED_PARAMETER")
+    private fun endSelection(bmp: android.graphics.Bitmap?) {
         selectView?.let { runCatching { wm.removeView(it) } }
         selectView = null
+        // (sem bmp.recycle(): o Android ainda pode desenhar um último quadro com ele)
         setHiddenForCapture(false)
         updateMarkButton()
     }
@@ -330,6 +374,7 @@ class OverlayController(
         details.text = ""
         mini.show(null, -1, -1)
         capturePreview.visibility = View.GONE
+        failRow.visibility = View.GONE
         arrow.show(null, 1f)
     }
 
@@ -380,12 +425,11 @@ class OverlayController(
     fun showResult(a: Analysis, captureToScreen: Float, preview: android.graphics.Bitmap? = null) {
         lastReading = a
         lastScale = captureToScreen
-        a.location?.let { b ->
-            lastBoardOnScreen = android.graphics.Rect(
-                (b.left * captureToScreen).toInt(), (b.top * captureToScreen).toInt(),
-                (b.right * captureToScreen).toInt(), (b.bottom * captureToScreen).toInt(),
-            )
-        }
+        a.location?.let { b -> lastBoard = ManualRegion(b.left.toInt(), b.top.toInt(), (b.cellW * 8).toInt()) }
+        // Ações de socorro quando não deu para analisar.
+        val failed = a.moves.isEmpty()
+        failRow.visibility = if (failed) View.VISIBLE else View.GONE
+        learnBtn.visibility = if (failed && a.location != null && a.reading == null) View.VISIBLE else View.GONE
         // Sem tabuleiro: mostra o que foi capturado (ajuda a ver se a captura veio preta, etc.).
         if (preview != null) {
             capturePreview.setImageBitmap(preview)
@@ -421,12 +465,15 @@ class OverlayController(
         details.text = message
         mini.show(null, -1, -1)
         capturePreview.visibility = View.GONE
+        // Depois de um erro de captura ainda dá para enviar a captura; nas mensagens de "ok", não.
+        failRow.visibility = View.GONE
         arrow.show(null, 1f)
     }
 
     fun clearResult() {
         resultBox.visibility = View.GONE
         capturePreview.visibility = View.GONE
+        failRow.visibility = View.GONE
         arrow.show(null, 1f)
     }
 }

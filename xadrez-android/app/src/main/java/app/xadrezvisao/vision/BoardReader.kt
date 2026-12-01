@@ -91,6 +91,31 @@ class BoardReader(private val templatesFile: File?) {
         return ReadOutcome.Ok(BoardReading(loc, rec.pieces, wb, board, calibrated, rec.uncertain, rec.meanDistance))
     }
 
+    /**
+     * "Aprender peças": o usuário garante que a tela mostra a POSIÇÃO INICIAL. Aprende o estilo
+     * mesmo que a checagem automática da posição inicial não tenha disparado.
+     * Retorna (deu certo?, mensagem).
+     */
+    @Synchronized
+    fun learnStartPosition(img: RgbImage, region: ManualRegion?): Pair<Boolean, String> {
+        val loc = (if (region != null) BoardDetector.detectInRegion(img, region) else BoardDetector.detect(img))
+            ?: return false to NOT_FOUND
+        val feats = SquareExtractor.extractAll(img, loc)
+        // Checagem frouxa: as 4 fileiras com peças têm que ter bem mais "peça" que as 4 do meio.
+        val occ = (0 until 64).filter { it / 8 <= 1 || it / 8 >= 6 }.map { feats[it].fg }.sorted()
+        val emp = (0 until 64).filter { it / 8 in 2..5 }.map { feats[it].fg }.sorted()
+        if (occ[4] <= emp[27] + 0.02f) {
+            return false to "Isto não parece a posição inicial: deixe na tela uma partida nova " +
+                "(todas as peças nas casas iniciais) e toque em Aprender peças de novo."
+        }
+        val wb = PieceClassifier.startWhiteAtBottom(feats)
+        val newSet = PieceClassifier.buildStartSet(feats, wb, System.currentTimeMillis())
+        sets = PieceClassifier.mergeSet(sets, feats, newSet, wb)
+        templatesFile?.let { PieceClassifier.save(it, sets) }
+        return true to "Aprendi as peças deste app ✓ (${if (wb) "brancas" else "pretas"} embaixo). " +
+            "Agora, em qualquer posição, toque em Brancas ou Pretas."
+    }
+
     companion object {
         const val NOT_FOUND = "Não encontrei o tabuleiro na tela. Toque em ⬚ Marcar e ajuste o quadrado " +
             "em cima do tabuleiro (uma vez só; o app lembra)."

@@ -72,7 +72,7 @@ class EndToEndTest {
             println("promo: ${p2.fen} -> ${p2.moves.map { m -> m.san + " " + m.score }}")
             // A leitura tem que estar certa; o lance exato pode variar (o motor usa várias threads).
             assertEquals("4k3/1P6/8/8/8/8/6p1/4K3 w - - 0 1", p2.fen)
-            assertTrue(p2.moves.isNotEmpty() && p2.moves.first().score.startsWith("+"))
+            assertTrue(p2.moves.isNotEmpty() && (p2.moves.first().score.startsWith("+") || p2.moves.first().score.startsWith("mate em")))
         } finally {
             engine.close()
         }
