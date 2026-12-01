@@ -13,9 +13,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.xadrezvisao.Analysis
+import kotlin.math.min
 import app.xadrezvisao.ui.ArrowView
 import app.xadrezvisao.ui.MiniBoardView
 import app.xadrezvisao.ui.ResultFormatter
@@ -29,6 +31,8 @@ class OverlayController(
     private val onAnalyze: (userIsWhite: Boolean) -> Unit,
     private val onFlip: () -> Unit,
     private val onStop: () -> Unit,
+    /** tamanho real da tela (o mesmo da captura). */
+    private val screenSize: () -> Pair<Int, Int>,
 ) {
     private val wm = context.getSystemService(WindowManager::class.java)
     private val prefs = context.getSharedPreferences("overlay", Context.MODE_PRIVATE)
@@ -40,6 +44,9 @@ class OverlayController(
     private val resultBox = LinearLayout(context)
     private val btnWhite = Button(context)
     private val btnBlack = Button(context)
+    private val markBtn = TextView(context)
+    private val capturePreview = ImageView(context)
+    private var selectView: BoardSelectView? = null
     private var shown = false
 
     private val panelParams = WindowManager.LayoutParams(
@@ -120,7 +127,15 @@ class OverlayController(
             setPadding(dp(12), dp(2), dp(4), dp(2))
             setOnClickListener { onStop() }
         }
+        markBtn.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setOnClickListener { startSelection() }
+        }
+        updateMarkButton()
         header.addView(handle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(markBtn)
         header.addView(close)
         panel.addView(header)
 
@@ -186,6 +201,11 @@ class OverlayController(
         resultBox.addView(title)
         resultBox.addView(details)
         resultBox.addView(mini, LinearLayout.LayoutParams(dp(150), dp(150)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        capturePreview.visibility = View.GONE
+        capturePreview.adjustViewBounds = true
+        resultBox.addView(capturePreview, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(170)).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
         val actions = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(8), 0, 0)
@@ -208,9 +228,81 @@ class OverlayController(
 
     fun remove() {
         if (!shown) return
+        selectView?.let { runCatching { wm.removeView(it) } }
+        selectView = null
         runCatching { wm.removeView(panel) }
         runCatching { wm.removeView(arrow) }
         shown = false
+    }
+
+    // ------------------------------------------------------------------ marcar o tabuleiro
+
+    private fun updateMarkButton() {
+        val (w, h) = screenSize()
+        val on = manualRegion(w, h) != null
+        markBtn.text = if (on) "⬚ Marcado" else "⬚ Marcar"
+        markBtn.setTextColor(if (on) Color.rgb(20, 20, 20) else Color.WHITE)
+        markBtn.background = rounded(if (on) Color.rgb(255, 193, 7) else Color.rgb(70, 70, 70), 8)
+    }
+
+    /** Quadrado marcado pelo usuário (pixels da tela), se for desta orientação/tamanho de tela. */
+    fun manualRegion(screenW: Int, screenH: Int): android.graphics.Rect? {
+        if (!prefs.contains("rs")) return null
+        if (prefs.getInt("rsw", 0) != screenW || prefs.getInt("rsh", 0) != screenH) return null
+        val l = prefs.getInt("rx", 0)
+        val t = prefs.getInt("ry", 0)
+        val size = prefs.getInt("rs", 0)
+        return android.graphics.Rect(l, t, l + size, t + size)
+    }
+
+    private var lastBoardOnScreen: android.graphics.Rect? = null
+
+    private fun startSelection() {
+        if (selectView != null || !shown) return
+        val (w, h) = screenSize()
+        val initial = manualRegion(w, h) ?: lastBoardOnScreen ?: run {
+            val size = (min(w, h) * 0.9).toInt()
+            android.graphics.Rect((w - size) / 2, (h - size) / 2, (w + size) / 2, (h + size) / 2)
+        }
+        setHiddenForCapture(true)
+        val v = BoardSelectView(
+            context, initial,
+            onConfirm = { r ->
+                prefs.edit().putInt("rx", r.left).putInt("ry", r.top).putInt("rs", r.width())
+                    .putInt("rsw", w).putInt("rsh", h).apply()
+                endSelection()
+                showMessage("Tabuleiro marcado ✓ Agora toque em Brancas ou Pretas.", ok = true)
+            },
+            onAuto = {
+                prefs.edit().remove("rx").remove("ry").remove("rs").remove("rsw").remove("rsh").apply()
+                endSelection()
+                showMessage("Voltei a procurar o tabuleiro sozinho.", ok = true)
+            },
+            onCancel = { endSelection() },
+        )
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        wm.addView(v, params)
+        selectView = v
+    }
+
+    private fun endSelection() {
+        selectView?.let { runCatching { wm.removeView(it) } }
+        selectView = null
+        setHiddenForCapture(false)
+        updateMarkButton()
     }
 
     /** Retângulo do painel na tela (pixels). */
@@ -237,6 +329,7 @@ class OverlayController(
         title.text = message
         details.text = ""
         mini.show(null, -1, -1)
+        capturePreview.visibility = View.GONE
         arrow.show(null, 1f)
     }
 
@@ -284,9 +377,22 @@ class OverlayController(
         wm.updateViewLayout(panel, panelParams)
     }
 
-    fun showResult(a: Analysis, captureToScreen: Float) {
+    fun showResult(a: Analysis, captureToScreen: Float, preview: android.graphics.Bitmap? = null) {
         lastReading = a
         lastScale = captureToScreen
+        a.location?.let { b ->
+            lastBoardOnScreen = android.graphics.Rect(
+                (b.left * captureToScreen).toInt(), (b.top * captureToScreen).toInt(),
+                (b.right * captureToScreen).toInt(), (b.bottom * captureToScreen).toInt(),
+            )
+        }
+        // Sem tabuleiro: mostra o que foi capturado (ajuda a ver se a captura veio preta, etc.).
+        if (preview != null) {
+            capturePreview.setImageBitmap(preview)
+            capturePreview.visibility = View.VISIBLE
+        } else {
+            capturePreview.visibility = View.GONE
+        }
         btnWhite.isEnabled = true
         btnBlack.isEnabled = true
         btnWhite.alpha = 1f
@@ -304,21 +410,23 @@ class OverlayController(
         panel.post { keepOffBoard(a, captureToScreen) }
     }
 
-    fun showMessage(message: String) {
+    fun showMessage(message: String, ok: Boolean = false) {
         btnWhite.isEnabled = true
         btnBlack.isEnabled = true
         btnWhite.alpha = 1f
         btnBlack.alpha = 1f
         resultBox.visibility = View.VISIBLE
-        title.setTextColor(Color.rgb(255, 138, 128))
-        title.text = "Atenção"
+        title.setTextColor(if (ok) Color.rgb(129, 230, 137) else Color.rgb(255, 138, 128))
+        title.text = if (ok) "Pronto" else "Atenção"
         details.text = message
         mini.show(null, -1, -1)
+        capturePreview.visibility = View.GONE
         arrow.show(null, 1f)
     }
 
     fun clearResult() {
         resultBox.visibility = View.GONE
+        capturePreview.visibility = View.GONE
         arrow.show(null, 1f)
     }
 }

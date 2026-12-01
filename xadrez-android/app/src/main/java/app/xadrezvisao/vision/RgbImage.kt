@@ -12,6 +12,12 @@ class RgbImage(val width: Int, val height: Int, val pixels: IntArray) {
     }
 
     fun argb(x: Int, y: Int): Int = pixels[y * width + x]
+
+    fun crop(x: Int, y: Int, w: Int, h: Int): RgbImage {
+        val out = IntArray(w * h)
+        for (r in 0 until h) System.arraycopy(pixels, (y + r) * width + x, out, r * w, w)
+        return RgbImage(w, h, out)
+    }
 }
 
 internal fun red(c: Int) = (c shr 16) and 0xFF

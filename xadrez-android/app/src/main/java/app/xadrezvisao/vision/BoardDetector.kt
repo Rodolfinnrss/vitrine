@@ -23,6 +23,9 @@ data class BoardLocation(
     fun cellTop(row: Int) = top + row * cellH
 }
 
+/** Quadrado que o usuário marcou como tabuleiro (pixels da imagem). */
+data class ManualRegion(val left: Int, val top: Int, val size: Int)
+
 /**
  * Encontra SÓ o tabuleiro numa captura de tela, ignorando o resto da interface.
  *
@@ -44,11 +47,44 @@ object BoardDetector {
 
     private class Luma(val w: Int, val h: Int, val v: IntArray)
 
+    /**
+     * Procura o tabuleiro na imagem inteira. Primeiro pelo brilho; se não achar (temas em que as
+     * duas cores de casa têm brilho parecido), tenta cada canal de cor separadamente.
+     */
     fun detect(img: RgbImage): BoardLocation? {
+        for (ch in CHANNELS) detectWith(img, MIN_BOARD_FRACTION, ch)?.let { return it }
+        return null
+    }
+
+    /**
+     * Usa a região que o usuário marcou na tela (pixels da imagem). Procura a grade só ali dentro;
+     * se não achar, confia no quadrado marcado e só ajusta as linhas da grade.
+     */
+    fun detectInRegion(img: RgbImage, region: ManualRegion): BoardLocation {
+        val size = region.size.coerceAtMost(min(img.width, img.height))
+        val left = region.left.coerceIn(0, img.width - size)
+        val top = region.top.coerceIn(0, img.height - size)
+        val pad = (size * 0.06).toInt()
+        val x0 = max(0, left - pad)
+        val y0 = max(0, top - pad)
+        val x1 = min(img.width, left + size + pad)
+        val y1 = min(img.height, top + size + pad)
+        val crop = img.crop(x0, y0, x1 - x0, y1 - y0)
+        for (ch in CHANNELS) {
+            val found = detectWith(crop, 0.6, ch) ?: continue
+            return found.copy(left = found.left + x0, top = found.top + y0)
+        }
+        val cell = size / 8.0
+        val approx = verify(img, left.toDouble(), top.toDouble(), cell, cell)
+            ?: BoardLocation(left.toDouble(), top.toDouble(), cell, cell, 0.0, 0, 0)
+        return refineFullRes(img, approx, 0, window = 0.35, maxChange = 0.10)
+    }
+
+    private fun detectWith(img: RgbImage, minFraction: Double, channel: Int): BoardLocation? {
         val sc = max(1, min(img.width, img.height) / WORK_SIZE)
-        val l = downscaleLuma(img, sc)
+        val l = downscale(img, sc, channel)
         val minDim = min(l.w, l.h)
-        val minStep = minDim * MIN_BOARD_FRACTION / 8.0
+        val minStep = minDim * minFraction / 8.0
         val maxStep = minDim / 8.0 * 1.02
 
         val xs = findSequences(columnProfile(l, 0, l.h), minStep, maxStep, 4)
@@ -78,7 +114,7 @@ object BoardDetector {
             }
         }
         val found = best?.takeIf { it.confidence >= MIN_CONFIDENCE } ?: return null
-        return refineFullRes(img, found)
+        return refineFullRes(img, found, channel)
     }
 
     // ---------------------------------------------------------------- refinamento subpixel
@@ -87,27 +123,33 @@ object BoardDetector {
      * Reajusta a grade na resolução cheia: localiza cada uma das 7 linhas internas com
      * precisão subpixel e ajusta início + tamanho da casa por mínimos quadrados.
      */
-    private fun refineFullRes(img: RgbImage, b: BoardLocation): BoardLocation {
+    private fun refineFullRes(
+        img: RgbImage,
+        b: BoardLocation,
+        channel: Int,
+        window: Double = 0.15,
+        maxChange: Double = 0.03,
+    ): BoardLocation {
         val y0 = b.top.toInt().coerceIn(0, img.height)
         val y1 = b.bottom.toInt().coerceIn(0, img.height)
         val x0 = b.left.toInt().coerceIn(0, img.width)
         val x1 = b.right.toInt().coerceIn(0, img.width)
-        val xs = fitAxis(b.left, b.cellW, img.width) { lo, hi -> fullColumnProfile(img, lo, hi, y0, y1) }
-        val ys = fitAxis(b.top, b.cellH, img.height) { lo, hi -> fullRowProfile(img, lo, hi, x0, x1) }
+        val xs = fitAxis(b.left, b.cellW, img.width, window) { lo, hi -> fullColumnProfile(img, lo, hi, y0, y1, channel) }
+        val ys = fitAxis(b.top, b.cellH, img.height, window) { lo, hi -> fullRowProfile(img, lo, hi, x0, x1, channel) }
         val left = xs?.first ?: b.left
         val cw = xs?.second ?: b.cellW
         val top = ys?.first ?: b.top
         val ch = ys?.second ?: b.cellH
-        if (abs(cw - b.cellW) > 0.03 * b.cellW || abs(ch - b.cellH) > 0.03 * b.cellH) return b
+        if (abs(cw - b.cellW) > maxChange * b.cellW || abs(ch - b.cellH) > maxChange * b.cellH) return b
         return verify(img, left, top, cw, ch)?.takeIf { it.confidence >= b.confidence - 0.02 } ?: b
     }
 
     /** Retorna (início, passo) ajustados, ou null se não houver linhas suficientes. */
-    private fun fitAxis(start: Double, step: Double, n: Int, profile: (Int, Int) -> DoubleArray): Pair<Double, Double>? {
+    private fun fitAxis(start: Double, step: Double, n: Int, window: Double, profile: (Int, Int) -> DoubleArray): Pair<Double, Double>? {
         val ks = ArrayList<Int>()
         val pos = ArrayList<Double>()
         val strengths = ArrayList<Double>()
-        val half = max(2, (step * 0.15).toInt())
+        val half = max(2, (step * window).toInt())
         for (k in 1..7) {
             val c = (start + k * step).roundToInt()
             val lo = (c - half).coerceIn(1, n - 1)
@@ -143,7 +185,7 @@ object BoardDetector {
     }
 
     /** Perfil de linha vertical alternada nas colunas [lo, hi) usando as linhas y0 until y1 (resolução cheia). */
-    private fun fullColumnProfile(img: RgbImage, lo: Int, hi: Int, y0: Int, y1: Int): DoubleArray {
+    private fun fullColumnProfile(img: RgbImage, lo: Int, hi: Int, y0: Int, y1: Int, ch: Int): DoubleArray {
         val pos = DoubleArray(hi - lo)
         val neg = DoubleArray(hi - lo)
         val w = img.width
@@ -151,14 +193,14 @@ object BoardDetector {
             val row = y * w
             for (x in lo until hi) {
                 if (x < 1 || x >= w - 1) continue
-                val g = luma(img.pixels[row + x + 1]) - luma(img.pixels[row + x - 1])
+                val g = chan(ch, img.pixels[row + x + 1]) - chan(ch, img.pixels[row + x - 1])
                 if (g > EDGE_THRESHOLD) pos[x - lo] += g.toDouble() else if (g < -EDGE_THRESHOLD) neg[x - lo] -= g.toDouble()
             }
         }
         return DoubleArray(hi - lo) { sqrt(pos[it] * neg[it]) }
     }
 
-    private fun fullRowProfile(img: RgbImage, lo: Int, hi: Int, x0: Int, x1: Int): DoubleArray {
+    private fun fullRowProfile(img: RgbImage, lo: Int, hi: Int, x0: Int, x1: Int, ch: Int): DoubleArray {
         val pos = DoubleArray(hi - lo)
         val neg = DoubleArray(hi - lo)
         val w = img.width
@@ -167,7 +209,7 @@ object BoardDetector {
             val up = (y - 1) * w
             val down = (y + 1) * w
             for (x in x0 until x1) {
-                val g = luma(img.pixels[down + x]) - luma(img.pixels[up + x])
+                val g = chan(ch, img.pixels[down + x]) - chan(ch, img.pixels[up + x])
                 if (g > EDGE_THRESHOLD) pos[y - lo] += g.toDouble() else if (g < -EDGE_THRESHOLD) neg[y - lo] -= g.toDouble()
             }
         }
@@ -176,7 +218,17 @@ object BoardDetector {
 
     // ---------------------------------------------------------------- perfis de borda
 
-    private fun downscaleLuma(img: RgbImage, sc: Int): Luma {
+    /** 0 = brilho, 1 = vermelho, 2 = verde, 3 = azul. */
+    private fun chan(c: Int, p: Int): Int = when (c) {
+        1 -> red(p)
+        2 -> green(p)
+        3 -> blue(p)
+        else -> luma(p)
+    }
+
+    private val CHANNELS = intArrayOf(0, 1, 2, 3)
+
+    private fun downscale(img: RgbImage, sc: Int, channel: Int): Luma {
         val w = img.width / sc
         val h = img.height / sc
         val out = IntArray(w * h)
@@ -185,7 +237,7 @@ object BoardDetector {
             var s = 0
             for (yy in 0 until sc) {
                 val row = (y * sc + yy) * img.width + x * sc
-                for (xx in 0 until sc) s += luma(img.pixels[row + xx])
+                for (xx in 0 until sc) s += chan(channel, img.pixels[row + xx])
             }
             out[y * w + x] = s / n
         }

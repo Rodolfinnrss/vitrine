@@ -31,6 +31,7 @@ import app.xadrezvisao.R
 import app.xadrezvisao.Settings
 import app.xadrezvisao.engine.EngineProvider
 import app.xadrezvisao.ui.MainActivity
+import app.xadrezvisao.vision.ManualRegion
 import app.xadrezvisao.vision.RgbImage
 import java.util.concurrent.Executors
 
@@ -93,7 +94,7 @@ class CaptureService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            overlay = OverlayController(this, ::onAnalyze, ::onFlip, ::stopSelf).also { it.show() }
+            overlay = OverlayController(this, ::onAnalyze, ::onFlip, ::stopSelf) { width to height }.also { it.show() }
             // Prepara o motor em segundo plano para a 1a análise ser rápida.
             worker.execute { runCatching { EngineProvider.get(this) } }
         }
@@ -250,19 +251,35 @@ class CaptureService : Service() {
         val userWhite = lastUserWhite
         val flip = lastFlip
         val scale = width / img.width.toFloat()
+        // Tabuleiro marcado à mão (pixels da tela → pixels da captura).
+        val region = ov.manualRegion(width, height)?.let { r ->
+            val k = img.width / width.toFloat()
+            ManualRegion((r.left * k).toInt(), (r.top * k).toInt(), (r.width() * k).toInt())
+        }
         worker.execute {
             if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) saveDebugCapture(img)
             val result: Analysis = try {
-                AppState.analyzer(this).analyze(img, userWhite, settings.orientation, settings.movetimeMs, settings.lines, flip)
+                AppState.analyzer(this).analyze(img, userWhite, settings.orientation, settings.movetimeMs, settings.lines, flip, region)
             } catch (e: Throwable) {
                 Analysis(userWhite, null, null, emptyList(), null, "Erro: ${e.message}", emptyList())
             }
+            val preview = if (result.location == null) thumbnail(img) else null
             main.post {
                 busy = false
-                overlay?.showResult(result, scale)
+                overlay?.showResult(result, scale, preview)
             }
         }
     }
+
+    /** Miniatura da captura (para o usuário ver o que o app enxergou quando não achou o tabuleiro). */
+    private fun thumbnail(img: RgbImage): android.graphics.Bitmap? = runCatching {
+        val h = 340
+        val w = (img.width * h / img.height).coerceAtLeast(1)
+        val px = IntArray(w * h) { k ->
+            img.pixels[((k / w) * img.height / h) * img.width + (k % w) * img.width / w]
+        }
+        android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    }.getOrNull()
 
     /** Só em builds de depuração: guarda o último quadro analisado para diagnóstico. */
     private fun saveDebugCapture(img: RgbImage) {

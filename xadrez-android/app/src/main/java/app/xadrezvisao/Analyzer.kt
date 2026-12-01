@@ -6,6 +6,7 @@ import app.xadrezvisao.engine.UciEngine
 import app.xadrezvisao.vision.BoardLocation
 import app.xadrezvisao.vision.BoardReader
 import app.xadrezvisao.vision.BoardReading
+import app.xadrezvisao.vision.ManualRegion
 import app.xadrezvisao.vision.Orientation
 import app.xadrezvisao.vision.ReadOutcome
 import app.xadrezvisao.vision.RgbImage
@@ -36,8 +37,9 @@ class Analyzer(private val reader: BoardReader, private val engine: () -> UciEng
         movetimeMs: Int,
         lines: Int,
         flip: Boolean = false,
+        region: ManualRegion? = null,
     ): Analysis {
-        val outcome = reader.read(img, userIsWhite, orientation, flip)
+        val outcome = reader.read(img, userIsWhite, orientation, flip, region)
         if (outcome is ReadOutcome.Fail) {
             return Analysis(userIsWhite, outcome.location, null, emptyList(), null, outcome.message, emptyList())
         }

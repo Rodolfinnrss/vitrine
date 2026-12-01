@@ -20,6 +20,15 @@ daquele app (mensagem "Aprendi as peças deste app ✓"). Depois disso, reconhec
 
 Também é possível analisar um **print** da galeria ou compartilhar um print com o app.
 
+### Se o app não achar o tabuleiro
+
+Toque em **⬚ Marcar** no painel: aparece um quadrado com grade 8x8. Arraste-o até o tabuleiro, puxe
+um canto para ajustar o tamanho (as linhas da grade em cima das divisões das casas) e toque em
+**Confirmar**. O app lembra a marcação (para essa orientação de tela) e passa a procurar a grade só
+ali dentro, ajustando as linhas sozinho. **Automático** volta a procurar na tela inteira.
+Quando não acha o tabuleiro, o painel mostra uma miniatura do que foi capturado (se vier preta, o app
+de xadrez está bloqueando capturas de tela).
+
 ### Dicas
 
 - O painel pode ser arrastado pela barra "⠿ Xadrez Visão" e sai sozinho de cima do tabuleiro quando

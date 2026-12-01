@@ -45,9 +45,15 @@ class BoardReader(private val templatesFile: File?) {
     }
 
     @Synchronized
-    fun read(img: RgbImage, userIsWhite: Boolean, orientation: Orientation, flip: Boolean = false): ReadOutcome {
-        val loc = BoardDetector.detect(img)
-            ?: return ReadOutcome.Fail("Não encontrei um tabuleiro na tela. Deixe o tabuleiro inteiro visível.")
+    fun read(
+        img: RgbImage,
+        userIsWhite: Boolean,
+        orientation: Orientation,
+        flip: Boolean = false,
+        region: ManualRegion? = null,
+    ): ReadOutcome {
+        val loc = (if (region != null) BoardDetector.detectInRegion(img, region) else BoardDetector.detect(img))
+            ?: return ReadOutcome.Fail(NOT_FOUND)
         val feats = SquareExtractor.extractAll(img, loc)
 
         var calibrated = false
@@ -86,6 +92,9 @@ class BoardReader(private val templatesFile: File?) {
     }
 
     companion object {
+        const val NOT_FOUND = "Não encontrei o tabuleiro na tela. Toque em ⬚ Marcar e ajuste o quadrado " +
+            "em cima do tabuleiro (uma vez só; o app lembra)."
+
         /** Acima disso (média nas casas com peça) o estilo das peças não foi aprendido. */
         const val MAX_PIECE_DISTANCE = 0.25
 

@@ -145,6 +145,28 @@ class VisionTest {
         return RgbImage(img.width, img.height, px)
     }
 
+    /** Quadrado marcado à mão, meio torto (deslocado e um pouco maior), ainda lê tudo certo. */
+    @Test
+    fun manualRegionIsRefined() {
+        val all = fixtures()
+        val reader = BoardReader(null)
+        assertTrue(reader.read(load(all.first { it.theme == "green" && it.name == "start_wb" }.file), true, Orientation.AUTO) is ReadOutcome.Ok)
+        for (name in listOf("meio_bb", "italiana_wb", "final_wb")) {
+            val fx = all.first { it.theme == "green" && it.name == name }
+            val img = load(fx.file)
+            val real = BoardDetector.detect(img)!!
+            val cell = real.cellW
+            val region = app.xadrezvisao.vision.ManualRegion(
+                (real.left + 0.2 * cell).toInt(), (real.top - 0.25 * cell).toInt(), (real.cellW * 8 * 1.03).toInt(),
+            )
+            val loc = BoardDetector.detectInRegion(img, region)
+            assertTrue("$name: grade ajustada", kotlin.math.abs(loc.left - real.left) < 3 && kotlin.math.abs(loc.top - real.top) < 3)
+            val out = reader.read(img, fx.whiteBottom, Orientation.AUTO, region = region)
+            assertTrue(name, out is ReadOutcome.Ok)
+            assertEquals(name, String(expand(fx.placement)), String((out as ReadOutcome.Ok).reading.board))
+        }
+    }
+
     /** Com só um estilo aprendido, um app com peças bem diferentes deve pedir calibração. */
     @Test
     fun asksToCalibrateUnknownPieceStyle() {
