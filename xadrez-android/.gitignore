@@ -1,0 +1,7 @@
+.gradle/
+build/
+local.properties
+# Gerados por engine/build_stockfish.sh e engine/prepare_assets.sh
+app/src/main/jniLibs/
+app/src/main/assets/*.nnue
+app/src/test/fixtures/

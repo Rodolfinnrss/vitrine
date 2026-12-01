@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="♞ Xadrez Visão"
+            android:textColor="#1B5E20"
+            android:textSize="28sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Lê o tabuleiro da tela e mostra o melhor lance (Stockfish 16)."
+            android:textColor="#555555"
+            android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="#FFFFFF"
+            android:lineSpacingExtra="4dp"
+            android:padding="14dp"
+            android:text="Como usar:\n1. Permita a sobreposição a outros apps.\n2. Toque em Iniciar e, na janela do Android, escolha Tela inteira.\n3. Abra seu app de xadrez. Toque em ♔ Brancas ou ♚ Pretas no painel flutuante, conforme a sua cor.\n4. Aparece uma seta verde no tabuleiro com o melhor lance.\n\nPrimeira vez em cada app: mostre um tabuleiro na posição inicial (partida nova) e toque em um botão. O app aprende sozinho o desenho das peças."
+            android:textColor="#222222"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btnOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="1. Permitir sobreposição" />
+
+        <Button
+            android:id="@+id/btnStart"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:backgroundTint="#2E7D32"
+            android:text="2. Iniciar"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Tempo de análise"
+            android:textColor="#1B5E20"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <RadioGroup
+            android:id="@+id/grpTime"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <RadioButton android:id="@+id/t1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1 s" />
+            <RadioButton android:id="@+id/t2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="2 s" />
+            <RadioButton android:id="@+id/t4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="4 s" />
+            <RadioButton android:id="@+id/t8" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="8 s" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Orientação do tabuleiro"
+            android:textColor="#1B5E20"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <RadioGroup
+            android:id="@+id/grpOrientation"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <RadioButton android:id="@+id/oAuto" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Automática (minha cor embaixo)" />
+            <RadioButton android:id="@+id/oWhite" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sempre brancas embaixo" />
+            <RadioButton android:id="@+id/oBlack" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sempre pretas embaixo" />
+        </RadioGroup>
+
+        <CheckBox
+            android:id="@+id/chkLines"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Mostrar também 2º e 3º melhores lances" />
+
+        <TextView
+            android:id="@+id/txtStyles"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:textColor="#333333"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/btnForget"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Esquecer peças aprendidas"
+            android:textColor="#B71C1C" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Analisar um print"
+            android:textColor="#1B5E20"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Também dá para escolher um print da galeria (ou compartilhar um print com este app)."
+            android:textColor="#555555"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnPickWhite"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Print: sou ♔ brancas" />
+
+            <Button
+                android:id="@+id/btnPickBlack"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Print: sou ♚ pretas" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/txtResult"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:textColor="#1B1B1B"
+            android:textSize="15sp" />
+
+        <ImageView
+            android:id="@+id/imgResult"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:adjustViewBounds="true"
+            android:visibility="gone" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Motor: Stockfish 16 (GPL v3) — stockfishchess.org"
+            android:textColor="#888888"
+            android:textSize="12sp" />
+    </LinearLayout>
+</ScrollView>
