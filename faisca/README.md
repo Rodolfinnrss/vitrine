@@ -42,6 +42,20 @@ máquina, desinstale a versão anterior antes de instalar a nova.
   culinária, animais, folclore e matemática. Os exemplos de contas são gerados por
   programa.
 
+## O que foi testado
+
+- O motor Java do app foi comparado com o PyTorch nos mesmos pesos: a
+  diferença máxima nos logits foi de 0,000003.
+- A quantização int8 mantém o mesmo token mais provável em cerca de 98% dos
+  casos, e as respostas de teste saíram idênticas às do modelo original.
+- O APK foi instalado e usado num emulador Android 9 (x86_64): abre, carrega
+  o modelo, responde perguntas digitadas e sugeridas, usa a calculadora e abre
+  os menus, sem nenhum erro.
+- No PC, o motor Java gera cerca de 40 a 60 tokens por segundo com 4 threads.
+  O app não foi testado num Galaxy A35 de verdade. Pelo processador do aparelho
+  (Exynos 1380), a expectativa é de algumas dezenas de tokens por segundo,
+  o bastante para ver a resposta aparecer em tempo real.
+
 ## Limitações
 
 É um modelo pequeno (cerca de 30 milhões de parâmetros; modelos grandes têm

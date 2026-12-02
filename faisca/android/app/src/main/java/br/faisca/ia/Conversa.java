@@ -86,7 +86,8 @@ public final class Conversa {
         parar = false;
         String conta = Calculadora.tentar(pergunta);
         if (conta != null) {
-            // conta exata: registra a troca no histórico para manter o contexto
+            // conta exata: mostra na hora e depois registra a troca no histórico (contexto)
+            if (ouvinte != null) ouvinte.aoTexto(conta);
             int[] q = tok.codificar(pergunta.trim());
             int[] r = tok.codificar(conta);
             if (q.length + r.length + 3 < modelo.contexto / 2) {
@@ -97,7 +98,6 @@ public final class Conversa {
                 for (int t : r) alimentar(t);
                 alimentar(Tokenizador.FIM);
             }
-            if (ouvinte != null) ouvinte.aoTexto(conta);
             return new Resultado(conta, 0, 0, true);
         }
         int[] q = tok.codificar(pergunta.trim());

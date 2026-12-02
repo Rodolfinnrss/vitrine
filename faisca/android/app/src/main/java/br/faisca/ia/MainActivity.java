@@ -203,14 +203,21 @@ public class MainActivity extends Activity {
         campo.setHintTextColor(0xFF6B7178);
         campo.setTextColor(TEXTO);
         campo.setTextSize(15);
-        campo.setMaxLines(5);
-        campo.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        // campo de uma "linha lógica" que quebra visualmente: a tecla Enter do teclado vira "Enviar"
+        campo.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         campo.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        campo.setHorizontallyScrolling(false);
+        campo.setMaxLines(5);
         campo.setBackground(fundoArredondado(CAMPO, 22));
         campo.setPadding(dp(16), dp(10), dp(16), dp(10));
         campo.setOnEditorActionListener((v, id, ev) -> {
-            if (id == EditorInfo.IME_ACTION_SEND || (ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
-                aoBotao();
+            // Enter só envia (nunca interrompe); o evento pode chegar duas vezes (apertar e soltar)
+            if (id == EditorInfo.IME_ACTION_SEND) {
+                if (!gerando) enviarDoCampo();
+                return true;
+            }
+            if (ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER) {
+                if (ev.getAction() == KeyEvent.ACTION_DOWN && !gerando) enviarDoCampo();
                 return true;
             }
             return false;
@@ -290,8 +297,16 @@ public class MainActivity extends Activity {
             if (conversa != null) conversa.parar();
             return;
         }
+        enviarDoCampo();
+    }
+
+    private void enviarDoCampo() {
         String q = campo.getText().toString().trim();
         if (q.isEmpty()) return;
+        if (conversa == null) {
+            Toast.makeText(this, "Aguarde, o modelo ainda está carregando…", Toast.LENGTH_SHORT).show();
+            return;
+        }
         campo.setText("");
         enviar(q);
     }
