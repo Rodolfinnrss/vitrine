@@ -286,6 +286,71 @@
       <a class="tab" role="tab" aria-selected="${tab === "assistir"}" href="#/filme/${esc(id)}/assistir">Assistir filme</a>`;
   }
 
+  // ---------- catálogo de trailers ----------
+
+  const TRAILER_CATEGORIES = {
+    popular: "Populares",
+    top_rated: "Mais bem avaliados",
+    upcoming: "Em breve",
+    now_playing: "Nos cinemas",
+  };
+
+  async function renderTrailers(category, token) {
+    if (!currentKey()) {
+      app.innerHTML = keyCard("Informe a chave do TMDB para ver o catálogo de trailers.");
+      bindKeyForm();
+      return;
+    }
+    if (!TRAILER_CATEGORIES[category]) category = "popular";
+
+    const tabs = Object.entries(TRAILER_CATEGORIES)
+      .map(([k, label]) => `<a class="tab" role="tab" aria-selected="${k === category}" href="#/trailers/${k}">${esc(label)}</a>`)
+      .join("");
+
+    app.innerHTML = `
+      <section class="section">
+        <h1 class="section-title">Trailers</h1>
+        <div class="tabs cat-tabs" role="tablist">${tabs}</div>
+        <div id="feed"></div>
+        <div class="more"><button class="btn btn-ghost" id="loadMore" type="button">Carregar mais</button></div>
+      </section>`;
+
+    const feed = document.getElementById("feed");
+    const btn = document.getElementById("loadMore");
+    let page = 0;
+    let totalPages = 1;
+    let busy = false;
+
+    const loadPage = async () => {
+      if (busy || page >= totalPages) return;
+      busy = true;
+      btn.disabled = true;
+      btn.textContent = "Carregando…";
+      try {
+        const data = await tmdb(`/movie/${category}`, { page: page + 1, region: REGION });
+        if (token !== renderToken) return;
+        page = data.page;
+        totalPages = Math.min(data.total_pages || 1, 500); // a API do TMDB limita a 500 páginas
+        if (!feed.querySelector(".grid")) feed.innerHTML = `<div class="grid"></div>`;
+        feed.querySelector(".grid").insertAdjacentHTML("beforeend", (data.results || []).map(movieCard).join(""));
+        if (!data.results?.length && page === 1) feed.innerHTML = `<p class="state">Nenhum filme nesta lista.</p>`;
+      } catch (err) {
+        if (token !== renderToken) return;
+        btn.textContent = "Tentar de novo";
+        btn.disabled = false;
+        busy = false;
+        throw err;
+      }
+      busy = false;
+      btn.disabled = false;
+      btn.textContent = "Carregar mais";
+      btn.hidden = page >= totalPages;
+    };
+
+    btn.addEventListener("click", () => loadPage().catch(() => {}));
+    await loadPage();
+  }
+
   // ---------- roteamento ----------
 
   function route() {
@@ -308,9 +373,12 @@
     let job;
     const movie = hash.match(/^filme\/([^/]+)(?:\/(assistir))?$/);
     const search = hash.match(/^busca\/(.*)$/);
+    const trailers = hash.match(/^trailers(?:\/([a-z_]+))?$/);
 
     if (movie && isValidId(movie[1])) {
       job = renderMovie(movie[1], movie[2] === "assistir" ? "assistir" : "trailer", token);
+    } else if (trailers) {
+      job = renderTrailers(trailers[1] || "popular", token);
     } else if (search && search[1].trim()) {
       job = renderSearch(search[1].trim(), token);
     } else {

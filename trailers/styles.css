@@ -84,6 +84,17 @@ button, input { font: inherit; color: inherit; }
   box-shadow: 0 4px 14px var(--accent-glow);
 }
 
+.nav { display: flex; gap: 4px; flex-shrink: 0; }
+.nav a {
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-2);
+  transition: color 0.2s, background 0.2s;
+}
+.nav a:hover { color: var(--text); background: var(--surface); }
+
 .search { flex: 1; max-width: 340px; }
 .search input {
   width: 100%;
@@ -331,6 +342,12 @@ button, input { font: inherit; color: inherit; }
 /* ==========================================
    Estados e rodapé
    ========================================== */
+.cat-tabs { display: flex; flex-wrap: wrap; max-width: 100%; }
+.cat-tabs .tab { white-space: nowrap; }
+.more { display: flex; justify-content: center; margin: 28px 0 8px; }
+.more .btn[hidden] { display: none; }
+.more .btn:disabled { opacity: 0.6; cursor: default; }
+
 .state { padding: 48px 0; text-align: center; color: var(--text-3); }
 .state-error { color: var(--accent-2); }
 
@@ -349,6 +366,7 @@ button, input { font: inherit; color: inherit; }
 @media (max-width: 560px) {
   .header-inner { gap: 10px; }
   .logo span:last-child { display: none; }
+  .nav a { padding: 6px 8px; font-size: 13px; }
   .search { max-width: none; }
   .hero { margin: 0 -16px; min-height: 56vh; padding: 32px 16px; }
   .hero-actions .btn { flex: 1 1 100%; }
