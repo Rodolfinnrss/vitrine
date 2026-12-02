@@ -1,0 +1,38 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "br.faisca.ia"
+    compileSdk 35
+    buildToolsVersion "35.0.0"
+
+    defaultConfig {
+        applicationId "br.faisca.ia"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+        ndk {
+            // o app é Java puro; nada nativo
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // assinado com a chave de debug para poder instalar direto no celular
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    androidResources {
+        // o modelo fica descomprimido dentro do APK para ser lido direto da memória
+        noCompress += ["bin"]
+    }
+}
