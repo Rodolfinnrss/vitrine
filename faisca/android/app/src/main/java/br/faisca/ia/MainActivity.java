@@ -282,7 +282,7 @@ public class MainActivity extends Activity {
     }
 
     private void rolarParaBaixo() {
-        rolagem.post(() -> rolagem.fullScroll(View.FOCUS_DOWN));
+        rolagem.post(() -> rolagem.scrollTo(0, lista.getHeight()));
     }
 
     private void aoBotao() {
