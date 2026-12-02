@@ -27,6 +27,7 @@ from dados import matematica as mat
 from dados.extra import EXTRA, FAQ_EXTRA
 from dados.porque import PORQUE
 from dados.geral import GERAL, GERAL_FAQ
+from dados.invencoes import INVENCOES, CONCEITOS_MODERNOS
 
 rng = random.Random(1234)
 
@@ -68,8 +69,22 @@ PREFIXOS = ["Faísca, ", "Ei, ", "Me diz: ", "Por favor, ", "Me responde: ", "Um
 SUFIXOS = [" por favor", " pfv", " rs", " me explica", " ?", "??", "!"]
 
 
+INFORMAL = [(" você ", " vc "), ("Você ", "Vc "), (" que ", " q "), (" é ", " eh "), ("Por que ", "Pq "), (" por que ", " pq "),
+            (" não ", " nao "), (" também", " tb"), (" qual ", " ql "), ("Qual é ", "Qual eh "), (" está ", " tá "), (" para ", " pra ")]
+
+
+def informal(q):
+    q = " " + q + " "
+    for a, b in INFORMAL:
+        if a in q and rng.random() < 0.7:
+            q = q.replace(a, b)
+    return q.strip()
+
+
 def variar(q):
     """Gera uma variação de escrita da pergunta, como um usuário real escreveria."""
+    if rng.random() < 0.12:
+        q = informal(q)
     r = rng.random()
     if r < 0.12:
         q = rng.choice(PREFIXOS) + minusc_inicio(q)
@@ -124,7 +139,7 @@ def perguntas_definicao(termo, g):
     return qs
 
 
-DEFINICOES = CIENCIA + TECNOLOGIA + SOCIEDADE + mat.MATEMATICA + ANIMAIS + EXTRA + GERAL
+DEFINICOES = CIENCIA + TECNOLOGIA + SOCIEDADE + mat.MATEMATICA + ANIMAIS + EXTRA + GERAL + CONCEITOS_MODERNOS
 for termo, g, d in DEFINICOES:
     qs = perguntas_definicao(termo, g)
     escolhidas = rng.sample(qs, 9)
@@ -250,7 +265,7 @@ for nome, desc in PESSOAS:
     textos.append(desc)
 
 # ------------------------------------------------------------------------- FAQs
-for faq in [FAQ_GEO, FAQ_CIENCIA, FAQ_TEC, FAQ_HIST, FAQ_SOC, COTIDIANO, mat.FAQ_MAT, FAQ_EXTRA, PORQUE, GERAL_FAQ]:
+for faq in [FAQ_GEO, FAQ_CIENCIA, FAQ_TEC, FAQ_HIST, FAQ_SOC, COTIDIANO, mat.FAQ_MAT, FAQ_EXTRA, PORQUE, GERAL_FAQ, INVENCOES]:
     for perguntas, resp in faq:
         lista = resp if isinstance(resp, list) else [resp]
         for q in perguntas:
@@ -258,6 +273,29 @@ for faq in [FAQ_GEO, FAQ_CIENCIA, FAQ_TEC, FAQ_HIST, FAQ_SOC, COTIDIANO, mat.FAQ
             for _ in range(2):
                 conversas.append([(variar(q), rng.choice(lista))])
         textos.extend(lista)
+
+# ------------------------------------------- assuntos que a IA não conhece
+# Termos e nomes tirados do corpus de notícias que NÃO aparecem nos dados de
+# conversa: a IA aprende a admitir que não sabe em vez de inventar.
+desc = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "dados", "desconhecidos.json"), encoding="utf-8"))
+NAO_SEI_TERMO = [
+    "Não sei explicar bem o que é {x}. Esse assunto não apareceu no meu treinamento e, como sou uma IA pequena, prefiro não inventar. Pode me perguntar de outro jeito ou sobre outro assunto?",
+    "Desculpe, não conheço bem o significado de {x}. Fui treinada com um conjunto limitado de assuntos e não quero te passar uma informação errada.",
+    "Não tenho informações confiáveis sobre {x}. Sou um modelo pequeno, que roda offline, e esse assunto ficou de fora do que eu aprendi.",
+]
+NAO_SEI_NOME = [
+    "Não tenho informações sobre {x} no meu treinamento, então prefiro não inventar. Sou uma IA pequena e não conheço todas as pessoas, lugares e organizações.",
+    "Desculpe, não sei quem ou o que é {x}. Esse nome não apareceu no que eu aprendi, e não quero te dar uma resposta errada.",
+    "Não conheço {x}. Como sou um modelo pequeno, que funciona sem internet, só sei sobre os assuntos que vi no meu treinamento.",
+]
+for termo in desc["termos"]:
+    q = rng.choice([f"O que é {termo}?", f"O que significa {termo}?", f"Me explica o que é {termo}", f"o que é {termo}",
+                    f"Defina {termo}", f"Qual o significado de {termo}?", f"Me fala sobre {termo}"])
+    conversas.append([(variar(q) if rng.random() < 0.3 else q, rng.choice(NAO_SEI_TERMO).format(x=termo))])
+for nome in desc["nomes"]:
+    q = rng.choice([f"Quem é {nome}?", f"Quem foi {nome}?", f"O que é {nome}?", f"Me fala sobre {nome}", f"O que você sabe sobre {nome}?",
+                    f"Você conhece {nome}?"])
+    conversas.append([(variar(q) if rng.random() < 0.3 else q, rng.choice(NAO_SEI_NOME).format(x=nome))])
 
 # ------------------------------------------------------------------- matemática
 for q, r in mat.gerar_contas(rng, 5000) + mat.gerar_contas_extenso(rng, 500) + mat.gerar_par_impar_primo(rng, 800):
