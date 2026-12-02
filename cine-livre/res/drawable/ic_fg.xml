@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Triângulo de "play" centralizado na área segura (66dp) do ícone adaptativo de 108dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M44,37.5 L44,70.5 C44,72.8 46.5,74.2 48.5,73 L74.6,56.7 C76.4,55.6 76.4,52.4 74.6,51.3 L48.5,35 C46.5,33.8 44,35.2 44,37.5 Z" />
+</vector>
