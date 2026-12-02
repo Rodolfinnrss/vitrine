@@ -6,9 +6,9 @@
  */
 
 const IA = 'https://archive.org';
-// só itens com algum vídeo em MP4 (o formato que o player do Android abre)
+// só itens com algum vídeo que o player abre (MP4, MKV ou WebM)
 const BASE_Q = 'collection:feature_films AND mediatype:movies'
-  + ' AND format:(MPEG4 OR "h.264" OR "h.264 IA" OR "h.264 MPEG4" OR "512Kb MPEG4")';
+  + ' AND format:(MPEG4 OR "h.264" OR "h.264 IA" OR "h.264 MPEG4" OR "512Kb MPEG4" OR Matroska OR WebM)';
 const PAGE = 1000;        // itens por requisição (a API exige no mínimo 100; abaixo de 500 o cursor falha)
 const RENDER_STEP = 48;   // cartões desenhados por vez
 const PREFETCH_AT = 300;  // busca a próxima página quando restarem menos que isso no buffer
@@ -123,10 +123,54 @@ function fileUrl(id, name) {
 function qs(params) {
   return Object.keys(params).map((k) => `${k}=${encodeURIComponent(params[k])}`).join('&');
 }
+/* Requisições: no Android vão pelo app (HttpURLConnection, sem CORS); se falhar,
+ * tenta pelo fetch do WebView. No navegador, só fetch. */
+let httpSeq = 0;
+const httpWaiting = new Map();
+window.__httpDone = function (id, ok, text) {
+  const w = httpWaiting.get(id);
+  if (!w) return;
+  httpWaiting.delete(id);
+  if (ok) w.resolve(text); else w.reject(new Error(text || 'falha de rede'));
+};
+function nativeGet(url) {
+  return new Promise((resolve, reject) => {
+    const id = 'h' + (++httpSeq);
+    httpWaiting.set(id, { resolve, reject });
+    try { native.httpGet(url, id); } catch (e) { httpWaiting.delete(id); reject(e); }
+  });
+}
+async function browserGet(url, signal) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 45000);
+  const onAbort = () => ctl.abort();
+  if (signal) signal.addEventListener('abort', onAbort);
+  try {
+    const res = await fetch(url, { signal: ctl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.text();
+  } catch (e) {
+    if (e.name === 'AbortError' && !(signal && signal.aborted)) throw new Error('tempo esgotado');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', onAbort);
+  }
+}
 async function getJSON(url, signal) {
-  const res = await fetch(url, { signal });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  let text;
+  if (native && typeof native.httpGet === 'function') {
+    try {
+      text = await nativeGet(url);
+    } catch (e) {
+      if (signal && signal.aborted) throw e;
+      try { text = await browserGet(url, signal); } catch (e2) { throw new Error(`${e.message} | ${e2.message}`); }
+    }
+  } else {
+    text = await browserGet(url, signal);
+  }
+  if (signal && signal.aborted) throw new Error('cancelado');
+  return JSON.parse(text);
 }
 let toastTimer;
 function toast(msg) {
@@ -222,8 +266,14 @@ function buildChips() {
     b.dataset.id = c.id;
     if (c.icon) b.dataset.icon = c.icon;
     b.addEventListener('click', () => {
-      if (state.cat === c.id && !c.local) return;
+      if (state.cat === c.id && !c.local && !state.query) return;
       state.cat = c.id;
+      // categoria do acervo limpa a busca (a busca vale para o acervo todo)
+      if (!c.local && state.query) {
+        state.query = '';
+        qInput.value = '';
+        $('#clear').hidden = true;
+      }
       reload();
       b.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
     });
@@ -297,9 +347,10 @@ function updateStatus() {
     : `${nf(n)} ${what}`;
 }
 
-function showEmpty(title, text, retry) {
+function showEmpty(title, text, retry, detail) {
   empty.innerHTML = '';
   empty.append(el('b', null, title), el('span', null, text));
+  if (detail) empty.appendChild(el('small', 'err-detail', `Detalhe: ${detail}`));
   if (retry) {
     const b = el('button', null, 'Tentar de novo');
     b.addEventListener('click', retry);
@@ -325,7 +376,7 @@ async function reload() {
   grid.innerHTML = '';
   if (feed.error && !feed.items.length) {
     statusEl.textContent = '';
-    showEmpty('Não foi possível carregar', 'Verifique sua conexão com a internet.', reload);
+    showEmpty('Não foi possível carregar', 'Verifique sua conexão com a internet.', reload, feed.error.message);
     return;
   }
   updateStatus();
@@ -409,7 +460,9 @@ $('#sort').addEventListener('change', (e) => {
 
 const VIDEO_RE = /\.(mp4|m4v|mov|mkv|webm|avi|mpe?g|ogv|flv|wmv|3gp|ts|vob|divx)$/i;
 const MP4_RE = /\.(mp4|m4v)$/i;
+const SUB_RE = /\.(srt|vtt)$/i;
 
+/* Nota de cada arquivo para o player (ExoPlayer). 0 = não abre. */
 function score(f) {
   const fmt = String(f.format || '').toLowerCase();
   if (MP4_RE.test(f.name)) {
@@ -419,14 +472,52 @@ function score(f) {
     if (fmt.includes('512kb')) return 20;
     return 40;
   }
-  if (/\.webm$/i.test(f.name)) return 30;
+  if (/\.(mkv|webm|mov)$/i.test(f.name)) return 25;
+  if (/\.avi$/i.test(f.name)) return 8;
   return 0;
 }
 
-/* Devolve a lista de vídeos do item: um por arquivo original, na melhor versão
- * que o Android toca (MP4/H.264). Versões repetidas do mesmo filme viram uma só. */
+/* Endereços diretos nos servidores do item (evitam o redirecionamento de archive.org/download). */
+function directUrls(meta, name) {
+  if (!meta.dir) return [];
+  const path = name.split('/').map(encodeURIComponent).join('/');
+  return [meta.d1, meta.d2].filter(Boolean).map((h) => `https://${h}${meta.dir}/${path}`);
+}
+
+const SUB_LANGS = {
+  pt: ['pt', 'por', 'ptbr', 'portugues', 'português', 'portuguese', 'brazilian', 'brasil', 'legendado'],
+  en: ['en', 'eng', 'english', 'asr'],
+  es: ['es', 'spa', 'esp', 'spanish', 'español', 'espanol'],
+  fr: ['fr', 'fre', 'fra', 'french'],
+  de: ['de', 'ger', 'deu', 'german'],
+  it: ['ita', 'italian', 'italiano'],
+};
+const SUB_NAMES = { pt: 'Português', en: 'Inglês', es: 'Espanhol', fr: 'Francês', de: 'Alemão', it: 'Italiano' };
+
+function subInfo(id, f) {
+  const n = f.name.toLowerCase();
+  const tokens = n.replace(SUB_RE, '').split(/[._\-\s()[\]]+/).filter(Boolean).slice(-2);
+  let lang = null;
+  for (const code of Object.keys(SUB_LANGS)) {
+    if (tokens.some((t) => SUB_LANGS[code].includes(t))) { lang = code; break; }
+  }
+  const auto = /\.(asr|autogenerated)\.(srt|vtt)$/.test(n);
+  return {
+    url: fileUrl(id, f.name),
+    type: /\.vtt$/.test(n) ? 'vtt' : 'srt',
+    lang,
+    label: (lang ? SUB_NAMES[lang] : 'Legenda') + (auto ? ' (automática)' : ''),
+  };
+}
+
+/* Devolve os vídeos do item: um por arquivo original. Cada um traz uma lista de
+ * endereços em ordem de preferência (o player tenta o próximo se um falhar) e
+ * as legendas. Versões repetidas do mesmo filme viram uma só. */
 function pickVideos(meta) {
-  const files = (meta.files || []).filter((f) => VIDEO_RE.test(f.name) && String(f.private) !== 'true');
+  const id = meta.metadata.identifier;
+  const all = (meta.files || []).filter((f) => String(f.private) !== 'true');
+  const files = all.filter((f) => VIDEO_RE.test(f.name));
+  const subFiles = all.filter((f) => SUB_RE.test(f.name));
   const groups = new Map();
   for (const f of files) {
     const key = f.source === 'derivative' && f.original ? f.original : f.name;
@@ -435,33 +526,49 @@ function pickVideos(meta) {
   }
   let videos = [];
   for (const [key, list] of groups) {
-    const best = list.slice().sort((a, b) => score(b) - score(a)
-      || (parseInt(b.height, 10) || 0) - (parseInt(a.height, 10) || 0))[0];
+    const ranked = list.filter((f) => score(f) > 0).sort((a, b) => score(b) - score(a)
+      || prefH({ height: parseInt(b.height, 10) || 0 }) - prefH({ height: parseInt(a.height, 10) || 0 }));
+    const best = ranked[0] || list[0];
+    const urls = [];
+    ranked.forEach((f, k) => {
+      urls.push(fileUrl(id, f.name));
+      if (k === 0) urls.push(...directUrls(meta, f.name));
+    });
     const length = toSeconds(best.length) || Math.max(...list.map((f) => toSeconds(f.length)));
     videos.push({
       key,
-      name: best.name,
       score: score(best),
       height: parseInt(best.height, 10) || 0,
       length,
-      playable: score(best) > 0,
+      urls,
+      fallback: fileUrl(id, best.name),
     });
   }
-  // várias resoluções do mesmo filme (mesma duração): fica a melhor
+  // várias resoluções do mesmo filme (mesma duração): fica a melhor, as outras viram reserva
   const merged = [];
-  const tier = (v) => (v.score >= 50 ? 2 : v.playable ? 1 : 0);
+  const tier = (v) => (v.score >= 50 ? 2 : v.urls.length ? 1 : 0);
   for (const v of videos.sort((a, b) => (tier(b) - tier(a)) || (prefH(b) - prefH(a)) || (b.score - a.score))) {
     const dup = merged.find((m) => v.length > 0 && m.length > 0
       && Math.abs(m.length - v.length) < Math.max(5, m.length * 0.005));
     if (!dup) merged.push(v);
+    else for (const u of v.urls) if (!dup.urls.includes(u)) dup.urls.push(u);
   }
   videos = merged.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true, sensitivity: 'base' }));
-  return videos.map((v) => ({
-    url: fileUrl(meta.metadata.identifier, v.name),
-    label: v.key.replace(/\.[^.]+$/, '').replace(/\.ia$/i, '').replace(/[_]+/g, ' ').trim(),
-    length: v.length,
-    playable: v.playable,
-  }));
+  const single = videos.length === 1;
+  return videos.map((v) => {
+    const base = v.key.replace(/\.[^.]+$/, '').toLowerCase();
+    const subs = subFiles
+      .filter((f) => single || f.name.toLowerCase().startsWith(base))
+      .map((f) => subInfo(id, f));
+    return {
+      url: v.urls[0] || v.fallback,
+      urls: v.urls.slice(0, 6),
+      subs,
+      label: v.key.replace(/\.[^.]+$/, '').replace(/\.ia$/i, '').replace(/[_]+/g, ' ').trim(),
+      length: v.length,
+      playable: v.urls.length > 0,
+    };
+  });
 }
 // prefere até 720p (bom para celular); acima disso, quanto menor melhor
 function prefH(v) { return v.height <= 720 ? v.height : 1440 - v.height; }
@@ -529,7 +636,7 @@ async function loadDetail(item, signal) {
   } catch (e) {
     if (signal.aborted) return;
     setPlay(false, 'Sem conexão');
-    note('Não foi possível carregar este filme. Verifique sua conexão e tente de novo.');
+    note(`Não foi possível carregar este filme. Verifique sua conexão e tente de novo.\nDetalhe: ${e.message}`);
     return;
   }
   if (signal.aborted || !current || current.item !== item) return;
@@ -686,12 +793,15 @@ function play(index) {
   const payload = {
     id: item.id,
     title: item.title,
-    urls: list.map((v) => v.url),
-    labels: list.map((v, i) => (list.length > 1 ? v.label || `${item.title} · Parte ${i + 1}` : item.title)),
     index: Math.max(0, start),
+    parts: list.map((v, i) => ({
+      label: list.length > 1 ? v.label || `${item.title} · Parte ${i + 1}` : item.title,
+      urls: v.urls,
+      subs: v.subs,
+    })),
   };
   if (native) { native.play(JSON.stringify(payload)); return; }
-  webPlayer(payload.urls[payload.index]);
+  webPlayer(payload.parts[payload.index].urls[0]);
 }
 
 function openExternal(url) {

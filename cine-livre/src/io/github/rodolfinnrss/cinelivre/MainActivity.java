@@ -15,13 +15,17 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.HashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Tela principal: um WebView com o catálogo (assets/web). Os arquivos locais são
@@ -128,24 +132,39 @@ public class MainActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
+                    Intent i = new Intent(MainActivity.this, PlayerActivity.class);
+                    i.putExtra(PlayerActivity.EXTRA_JSON, json);
+                    startActivity(i);
+                }
+            });
+        }
+
+        /** GET feito pelo Android (sem CORS do WebView). Responde em window.__httpDone(id, ok, texto). */
+        @JavascriptInterface
+        public void httpGet(final String url, final String id) {
+            if (url == null || !url.startsWith("https://archive.org/")) {
+                deliver(id, false, "URL não permitida");
+                return;
+            }
+            net.execute(new Runnable() {
+                @Override
+                public void run() {
+                    HttpURLConnection c = null;
                     try {
-                        JSONObject o = new JSONObject(json);
-                        JSONArray urls = o.getJSONArray("urls");
-                        JSONArray labels = o.getJSONArray("labels");
-                        String[] u = new String[urls.length()];
-                        String[] l = new String[urls.length()];
-                        for (int k = 0; k < u.length; k++) {
-                            u[k] = urls.getString(k);
-                            l[k] = labels.optString(k, o.optString("title"));
-                        }
-                        if (u.length == 0) return;
-                        Intent i = new Intent(MainActivity.this, PlayerActivity.class);
-                        i.putExtra(PlayerActivity.EXTRA_URLS, u);
-                        i.putExtra(PlayerActivity.EXTRA_LABELS, l);
-                        i.putExtra(PlayerActivity.EXTRA_INDEX, o.optInt("index", 0));
-                        startActivity(i);
+                        c = (HttpURLConnection) new URL(url).openConnection();
+                        c.setConnectTimeout(20000);
+                        c.setReadTimeout(45000);
+                        c.setRequestProperty("User-Agent", "CineLivre/1.1 (Android)");
+                        c.setRequestProperty("Accept", "application/json");
+                        int code = c.getResponseCode();
+                        InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                        String body = in == null ? "" : readAll(in);
+                        if (code >= 400) deliver(id, false, "HTTP " + code);
+                        else deliver(id, true, body);
                     } catch (Exception e) {
-                        Toast.makeText(MainActivity.this, "Não foi possível abrir o vídeo.", Toast.LENGTH_SHORT).show();
+                        deliver(id, false, e.getClass().getSimpleName() + ": " + e.getMessage());
+                    } finally {
+                        if (c != null) c.disconnect();
                     }
                 }
             });
@@ -172,6 +191,28 @@ public class MainActivity extends Activity {
         }
     }
 
+    private final ExecutorService net = Executors.newFixedThreadPool(4);
+
+    private void deliver(final String id, final boolean ok, final String text) {
+        final String js = "window.__httpDone && window.__httpDone(" + JSONObject.quote(id) + "," + ok + ","
+                + JSONObject.quote(text == null ? "" : text) + ")";
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (!isDestroyed()) web.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    private static String readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        in.close();
+        return new String(out.toByteArray(), "UTF-8");
+    }
+
     @Override
     public void onBackPressed() {
         web.evaluateJavascript("window.__back ? window.__back() : false", new ValueCallback<String>() {
@@ -196,6 +237,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        net.shutdownNow();
         web.destroy();
         super.onDestroy();
     }
