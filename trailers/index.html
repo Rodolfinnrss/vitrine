@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trailers</title>
+  <meta name="description" content="Trailers de filmes e filmes completos em iframe, com dados do TMDB.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="header" id="header">
+    <div class="container header-inner">
+      <a href="#/" class="logo" aria-label="Início">
+        <span class="logo-mark" aria-hidden="true">▶</span>
+        <span>Trailers</span>
+      </a>
+      <form class="search" id="searchForm" role="search">
+        <input id="searchInput" type="search" placeholder="Buscar filme…" autocomplete="off" aria-label="Buscar filme">
+      </form>
+    </div>
+  </header>
+
+  <main id="app" class="container app" aria-live="polite"></main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p>Dados e pôsteres: <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a>. Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.</p>
+      <p>Filmes completos: <a href="https://embedmovies.org/#playground" target="_blank" rel="noopener">EmbedMovies</a> (conteúdo de terceiros; a responsabilidade pelo acesso é de quem assiste).</p>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
