@@ -209,8 +209,8 @@ main { padding: 10px 16px 24px; }
 
 .desc { color: #cfcfd9; white-space: pre-line; overflow-wrap: anywhere; margin: 0; font-size: 14.5px; line-height: 1.55; }
 .desc.clamp { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
-.more { margin-top: 6px; color: var(--accent); font-weight: 600; font-size: 14px; padding: 4px 0; }
-.source { display: inline-block; margin-top: 22px; color: var(--muted); font-size: 13px; }
+.more { display: block; margin-top: 6px; color: var(--accent); font-weight: 600; font-size: 14px; padding: 4px 0; }
+.source { display: block; width: fit-content; margin-top: 22px; color: var(--muted); font-size: 13px; }
 
 /* ---------- player do navegador (só fora do Android) ---------- */
 .webplayer { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 40; background: #000; display: grid; place-items: center; }
