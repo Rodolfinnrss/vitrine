@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  */
 public final class Calculadora {
     private static final String[] PREFIXOS = {
-            "faísca,", "faisca,", "me diz", "me diga", "me fala", "por favor,", "por favor", "você sabe", "vc sabe",
+            "faísca,", "faisca,", "e", "me diz", "me diga", "me fala", "por favor,", "por favor", "você sabe", "vc sabe",
             "qual é o resultado de", "qual e o resultado de", "qual o resultado de", "qual o resultado da conta",
             "resultado de", "quanto é que é", "quanto é", "quanto e", "quanto eh", "quanto dá", "quanto da",
             "quanto que é", "quanto q é", "calcule", "calcula", "faz a conta", "faça a conta", "conta:", "conta"};

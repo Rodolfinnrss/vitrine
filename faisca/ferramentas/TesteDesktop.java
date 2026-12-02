@@ -35,7 +35,7 @@ public class TesteDesktop {
         c.temperatura = 0f;
         String[] perguntas = {"Oi, tudo bem?", "Qual é a capital da França?", "E da Itália?", "O que é fotossíntese?",
                 "Quem foi Santos Dumont?", "Quanto é 7 x 8?", "Me conta uma piada", "O que é inteligência artificial?",
-                "Como fazer arroz?", "Qual a capital do Japão?", "quem descobriu o brasil"};
+                "Como fazer arroz?", "Qual a capital do Japão?", "quem descobriu o brasil", "Quanto é 125 + 37?", "e quanto é 15% de 80?"};
         for (String q : perguntas) {
             Conversa.Resultado r = c.responder(q, null);
             System.out.printf("> %s%n  %s%n  [%d tokens, %.1f tokens/s]%n", q, r.texto, r.tokens, r.tokensPorSegundo);
