@@ -11,10 +11,11 @@ Nenhum modelo pronto foi usado. Tudo foi feito para este projeto:
 | Tokenizador | `treino/tokenizador.py`, `Tokenizador.java` | BPE em nível de bytes, vocabulário de 8192 |
 | Arquitetura | `treino/modelo.py` | Transformer decodificador (RMSNorm, RoPE, SwiGLU), cerca de 29,5 M de parâmetros |
 | Dados de conversa | `treino/dados/*.py` | Perguntas e respostas em português escritas para o projeto |
-| Gerador de dados | `treino/gerar_dataset.py` | Transforma as tabelas em cerca de 21 mil conversas, com variações de escrita |
+| Gerador de dados | `treino/gerar_dataset.py` | Transforma as tabelas em cerca de 24 mil conversas, com variações de escrita |
 | Treino | `treino/treinar.py` | Pré-treino em texto geral, depois ajuste fino para conversa |
 | Exportação | `treino/exportar.py` | Pesos em int8 com escala por linha (cerca de 30 MB) |
 | Motor no celular | `android/.../Modelo.java` | Inferência em Java puro, com cache KV e várias threads |
+| Calculadora | `android/.../Calculadora.java` | Contas exatas quando a mensagem é só uma conta ("quanto é 125 + 37?") |
 | App | `android/.../MainActivity.java` | Interface de chat |
 
 O APK pronto fica em `apk/Faisca-IA.apk`.
@@ -45,8 +46,15 @@ máquina, desinstale a versão anterior antes de instalar a nova.
 
 É um modelo pequeno (cerca de 30 milhões de parâmetros; modelos grandes têm
 bilhões), treinado só em CPU. Ele conversa bem sobre os assuntos que viu no
-treino. Fora deles, ainda responde em português fluente, mas pode inventar
-informações. Confira qualquer informação importante.
+treino, e também entende perguntas escritas de outros jeitos ("o q vc sabe
+sobre o sol", "pq o mar eh salgado"). Fora desses assuntos, ele foi treinado
+para avisar que não sabe em vez de inventar, mas ainda pode errar ou confundir
+temas parecidos. Confira qualquer informação importante.
+
+Contas com números grandes são o ponto fraco de modelos pequenos. Por isso o
+app tem uma calculadora exata: quando a mensagem é só uma conta, o resultado
+vem da calculadora (aparece "calculadora exata" embaixo da resposta). Todo o
+resto vem do modelo.
 
 ## Refazer tudo
 
@@ -59,6 +67,9 @@ python gerar_dataset.py dados
 python treinar_tokenizador.py corpus_geral.txt dados dados/tokenizador.bin
 python treinar.py --fase pre --dados dados --corpus corpus_geral.txt --passos 1200 --lr 1.5e-3 --lr_min 3e-4 --saida pre.pt --compilar
 python treinar.py --fase sft --dados dados --corpus corpus_geral.txt --passos 1800 --lr 1e-3 --lr_min 2e-5 --retomar pre.pt --saida final.pt --compilar
+# (no modelo publicado, esta rodada foi interrompida no passo 1250 e seguida de mais duas
+#  rodadas curtas com os dados ampliados:
+#  1000 passos com lr 6e-4 e 600 passos com lr 3e-4, cada uma retomando da anterior)
 python exportar.py final.pt ../android/app/src/main/assets/modelo.bin
 cp dados/tokenizador.bin ../android/app/src/main/assets/
 

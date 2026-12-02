@@ -28,6 +28,7 @@ from dados.extra import EXTRA, FAQ_EXTRA
 from dados.porque import PORQUE
 from dados.geral import GERAL, GERAL_FAQ
 from dados.invencoes import INVENCOES, CONCEITOS_MODERNOS
+from dados import ajustes as aj
 
 rng = random.Random(1234)
 
@@ -114,7 +115,7 @@ def add(q, a, n_var=1, original=True):
 
 
 # ------------------------------------------------------------------ conversa
-for perguntas, respostas in CONVERSA:
+for perguntas, respostas in CONVERSA + aj.GIRIAS:
     for q in perguntas:
         for k in range(3):
             add(q if k == 0 else variar(q), rng.choice(respostas), n_var=0)
@@ -183,6 +184,8 @@ for nome, prep, capital, cont, idioma, moeda, curio in PAISES:
           f"{nome} capital", f"Capital {prep} {nome}?"]
     for i, q in enumerate(rng.sample(qs, 6)):
         add(q if i < 2 else variar(q), resp_cap if (i % 2 == 0 or not cap_simples) else f"{capital} é a capital {prep} {nome}.", n_var=0)
+    for q in [f"capital {prep} {nome}", f"qual a capital {prep} {nome}"]:
+        add(sem_acento(q.lower()), resp_cap, n_var=0)
     if cap_simples and capital != nome:
         for q in [f"{capital} é capital de qual país?", f"De que país {capital} é a capital?", f"{capital} fica em qual país?"]:
             add(q, f"{capital} é a capital {prep} {nome}, que fica {continente_em(cont)}.", n_var=1)
@@ -265,7 +268,7 @@ for nome, desc in PESSOAS:
     textos.append(desc)
 
 # ------------------------------------------------------------------------- FAQs
-for faq in [FAQ_GEO, FAQ_CIENCIA, FAQ_TEC, FAQ_HIST, FAQ_SOC, COTIDIANO, mat.FAQ_MAT, FAQ_EXTRA, PORQUE, GERAL_FAQ, INVENCOES]:
+for faq in [FAQ_GEO, FAQ_CIENCIA, FAQ_TEC, FAQ_HIST, FAQ_SOC, COTIDIANO, mat.FAQ_MAT, FAQ_EXTRA, PORQUE, GERAL_FAQ, INVENCOES, aj.ATUAL]:
     for perguntas, resp in faq:
         lista = resp if isinstance(resp, list) else [resp]
         for q in perguntas:
@@ -278,24 +281,17 @@ for faq in [FAQ_GEO, FAQ_CIENCIA, FAQ_TEC, FAQ_HIST, FAQ_SOC, COTIDIANO, mat.FAQ
 # Termos e nomes tirados do corpus de notícias que NÃO aparecem nos dados de
 # conversa: a IA aprende a admitir que não sabe em vez de inventar.
 desc = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "dados", "desconhecidos.json"), encoding="utf-8"))
-NAO_SEI_TERMO = [
-    "Não sei explicar bem o que é {x}. Esse assunto não apareceu no meu treinamento e, como sou uma IA pequena, prefiro não inventar. Pode me perguntar de outro jeito ou sobre outro assunto?",
-    "Desculpe, não conheço bem o significado de {x}. Fui treinada com um conjunto limitado de assuntos e não quero te passar uma informação errada.",
-    "Não tenho informações confiáveis sobre {x}. Sou um modelo pequeno, que roda offline, e esse assunto ficou de fora do que eu aprendi.",
-]
-NAO_SEI_NOME = [
-    "Não tenho informações sobre {x} no meu treinamento, então prefiro não inventar. Sou uma IA pequena e não conheço todas as pessoas, lugares e organizações.",
-    "Desculpe, não sei quem ou o que é {x}. Esse nome não apareceu no que eu aprendi, e não quero te dar uma resposta errada.",
-    "Não conheço {x}. Como sou um modelo pequeno, que funciona sem internet, só sei sobre os assuntos que vi no meu treinamento.",
-]
 for termo in desc["termos"]:
-    q = rng.choice([f"O que é {termo}?", f"O que significa {termo}?", f"Me explica o que é {termo}", f"o que é {termo}",
-                    f"Defina {termo}", f"Qual o significado de {termo}?", f"Me fala sobre {termo}"])
-    conversas.append([(variar(q) if rng.random() < 0.3 else q, rng.choice(NAO_SEI_TERMO).format(x=termo))])
+    q = rng.choice(aj.PERGUNTAS_FORA_TERMO).format(x=termo)
+    conversas.append([(variar(q) if rng.random() < 0.3 else q, rng.choice(aj.NAO_SEI_GERAL))])
 for nome in desc["nomes"]:
-    q = rng.choice([f"Quem é {nome}?", f"Quem foi {nome}?", f"O que é {nome}?", f"Me fala sobre {nome}", f"O que você sabe sobre {nome}?",
-                    f"Você conhece {nome}?"])
-    conversas.append([(variar(q) if rng.random() < 0.3 else q, rng.choice(NAO_SEI_NOME).format(x=nome))])
+    for q in rng.sample(aj.PERGUNTAS_FORA_NOME, 2):
+        q = q.format(x=nome)
+        conversas.append([(variar(q) if rng.random() < 0.3 else q, rng.choice(aj.NAO_SEI_GERAL))])
+for _ in range(300):
+    e, a = rng.choice(aj.EVENTOS), rng.randint(2000, 2026)
+    q = rng.choice([f"Quem ganhou {e} de {a}?", f"Quem venceu {e} de {a}?", f"Qual foi o resultado d{e[0]} {e[2:]} de {a}?", f"quem ganhou {e} {a}"])
+    conversas.append([(variar(q) if rng.random() < 0.3 else q, rng.choice(aj.NAO_SEI_EVENTO).format(e=e, a=a))])
 
 # ------------------------------------------------------------------- matemática
 for q, r in mat.gerar_contas(rng, 5000) + mat.gerar_contas_extenso(rng, 500) + mat.gerar_par_impar_primo(rng, 800):

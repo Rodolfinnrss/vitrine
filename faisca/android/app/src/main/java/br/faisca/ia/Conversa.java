@@ -21,11 +21,13 @@ public final class Conversa {
         public final String texto;
         public final int tokens;
         public final double tokensPorSegundo;
+        public final boolean calculadora;
 
-        Resultado(String texto, int tokens, double tps) {
+        Resultado(String texto, int tokens, double tps, boolean calculadora) {
             this.texto = texto;
             this.tokens = tokens;
             this.tokensPorSegundo = tps;
+            this.calculadora = calculadora;
         }
     }
 
@@ -82,6 +84,22 @@ public final class Conversa {
 
     public synchronized Resultado responder(String pergunta, Ouvinte ouvinte) {
         parar = false;
+        String conta = Calculadora.tentar(pergunta);
+        if (conta != null) {
+            // conta exata: registra a troca no histórico para manter o contexto
+            int[] q = tok.codificar(pergunta.trim());
+            int[] r = tok.codificar(conta);
+            if (q.length + r.length + 3 < modelo.contexto / 2) {
+                abrirEspaco(q.length + r.length + 3);
+                alimentar(Tokenizador.USUARIO);
+                for (int t : q) alimentar(t);
+                alimentar(Tokenizador.IA);
+                for (int t : r) alimentar(t);
+                alimentar(Tokenizador.FIM);
+            }
+            if (ouvinte != null) ouvinte.aoTexto(conta);
+            return new Resultado(conta, 0, 0, true);
+        }
         int[] q = tok.codificar(pergunta.trim());
         int limiteQ = modelo.contexto / 2;
         if (q.length > limiteQ) {
@@ -116,7 +134,7 @@ public final class Conversa {
         if (modelo.posicao() < modelo.contexto) alimentar(Tokenizador.FIM);
         double seg = (System.nanoTime() - tGer) / 1e9;
         texto = new String(bytes.toByteArray(), StandardCharsets.UTF_8).trim();
-        return new Resultado(texto, gerados.size(), gerados.isEmpty() ? 0 : gerados.size() / Math.max(seg, 1e-6));
+        return new Resultado(texto, gerados.size(), gerados.isEmpty() ? 0 : gerados.size() / Math.max(seg, 1e-6), false);
     }
 
     private int amostrar(float[] logitsOrig, ArrayList<Integer> gerados) {

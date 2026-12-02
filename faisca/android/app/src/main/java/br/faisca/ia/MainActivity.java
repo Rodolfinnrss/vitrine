@@ -326,7 +326,8 @@ public class MainActivity extends Activity {
                 botao.setText("➤");
                 if (fr != null) {
                     resp.setText(fr.texto.isEmpty() ? "(sem resposta)" : fr.texto);
-                    rodape.setText(String.format(java.util.Locale.US, "%d tokens · %.1f tokens/s", fr.tokens, fr.tokensPorSegundo));
+                    if (fr.calculadora) rodape.setText("calculadora exata");
+                    else rodape.setText(String.format(java.util.Locale.US, "%d tokens · %.1f tokens/s", fr.tokens, fr.tokensPorSegundo));
                 }
                 rolarParaBaixo();
             });
