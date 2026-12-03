@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets"
+        xmlns:tizen="http://tizen.org/ns/widgets"
+        id="http://uniquetv.live/UniqueTV"
+        version="1.0.0">
+
+  <tizen:application id="uniquetvlive.UniqueTV"
+                     package="uniquetvlive"
+                     required_version="4.0"/>
+
+  <name>UniqueTV</name>
+  <description>UniqueTV - Live TV &amp; VOD Streaming</description>
+
+  <icon src="icon.png"/>
+
+  <content src="index.html"/>
+
+  <access origin="*" subdomains="true"/>
+
+  <tizen:privilege name="http://tizen.org/privilege/internet"/>
+  <tizen:privilege name="http://tizen.org/privilege/network.get"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.display"/>
+  <tizen:privilege name="http://tizen.org/privilege/tv.audio"/>
+  <tizen:privilege name="http://tizen.org/privilege/avplay"/>
+  <tizen:privilege name="http://tizen.org/privilege/filesystem.read"/>
+  <tizen:privilege name="http://tizen.org/privilege/filesystem.write"/>
+
+  <tizen:profile name="tv"/>
+
+  <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
+
+  <tizen:setting background-support="enable"
+                 encryption="disable"
+                 install-location="auto"
+                 hwkey-event="enable"/>
+</widget>

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useReducer, useCallback } from 'react';
 import { setAuthToken, setServerConfig, clearAuth, getAuthToken, getServerConfig } from '../api/client';
+import { exitApp } from '../hooks/useKeyNav';
 
 const AppContext = createContext(null);
 
@@ -34,9 +35,9 @@ const initialState = {
 function reducer(state, action) {
   switch (action.type) {
     case 'NAVIGATE': {
-      const history = state.screen !== SCREENS.SPLASH
-        ? [...state.screenHistory, state.screen]
-        : state.screenHistory;
+      let history = state.screenHistory;
+      if (action.reset) history = [];
+      else if (state.screen !== SCREENS.SPLASH) history = [...history, state.screen];
       return { ...state, screen: action.screen, screenHistory: history, ...action.data };
     }
     case 'GO_BACK': {
@@ -50,7 +51,7 @@ function reducer(state, action) {
     case 'SET_SERVER_CONFIG':
       return { ...state, serverConfig: action.config };
     case 'LOGOUT':
-      return { ...initialState, screen: SCREENS.LOGIN, serverConfig: state.serverConfig };
+      return { ...initialState, screen: SCREENS.LOGIN, serverConfig: state.serverConfig, user: null, token: null };
     case 'SET_TOAST':
       return { ...state, toast: action.toast };
     case 'CLEAR_TOAST':
@@ -65,15 +66,13 @@ function reducer(state, action) {
 export function AppProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, initialState);
 
-  const navigate = useCallback((screen, data = {}) => {
-    dispatch({ type: 'NAVIGATE', screen, data });
+  const navigate = useCallback((screen, data = {}, opts = {}) => {
+    dispatch({ type: 'NAVIGATE', screen, data, reset: opts.reset });
   }, []);
 
   const goBack = useCallback(() => {
     if (state.screenHistory.length === 0) {
-      if (typeof window.tizen !== 'undefined') {
-        window.tizen.application.exit();
-      }
+      exitApp();
       return;
     }
     dispatch({ type: 'GO_BACK' });

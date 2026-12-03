@@ -4,6 +4,10 @@ import { getHome, getColumnContents } from '../api/endpoints';
 import { useKeyNav, TV_KEYS } from '../hooks/useKeyNav';
 import Spinner from '../components/Spinner';
 
+const ROW_HEIGHT = 462;
+const CARD_WIDTH = 220;
+const CARD_GAP = 24;
+
 const NAV_ITEMS = [
   { id: 'home', label: 'Início' },
   { id: 'live', label: 'TV ao Vivo' },
@@ -57,20 +61,24 @@ export default function HomeScreen() {
       }
     },
     [TV_KEYS.UP]: () => {
-      if (zone === 'content') setRowIndex(r => Math.max(r - 1, 0));
+      if (zone === 'content') moveRow(-1);
       else setNavIndex(i => Math.max(i - 1, 0));
     },
     [TV_KEYS.DOWN]: () => {
-      if (zone === 'nav') {
-        setNavIndex(i => Math.min(i + 1, NAV_ITEMS.length - 1));
-      } else {
-        const len = data?.rows?.length || 0;
-        setRowIndex(r => Math.min(r + 1, len - 1));
-      }
+      if (zone === 'nav') setNavIndex(i => Math.min(i + 1, NAV_ITEMS.length - 1));
+      else moveRow(1);
     },
     [TV_KEYS.ENTER]: () => handleEnter(),
     [TV_KEYS.BACK]: () => goBack(),
   }, [zone, navIndex, rowIndex, colIndex, data]);
+
+  function moveRow(delta) {
+    const rowsList = data?.rows || [];
+    const next = Math.max(0, Math.min(rowIndex + delta, rowsList.length - 1));
+    const len = rowsList[next]?.items?.length || 1;
+    setRowIndex(next);
+    setColIndex(c => Math.min(c, len - 1));
+  }
 
   function handleEnter() {
     if (zone === 'nav') {
@@ -136,8 +144,8 @@ export default function HomeScreen() {
           <div style={{ overflow: 'hidden', height: '100%' }}>
             {rows.map((row, ri) => (
               <div key={ri} style={{
-                marginBottom: 48,
-                transform: `translateY(${-rowIndex * 240}px)`,
+                height: ROW_HEIGHT,
+                transform: `translateY(${-rowIndex * ROW_HEIGHT}px)`,
                 transition: 'transform 0.3s ease',
               }}>
                 <div style={{
@@ -149,7 +157,12 @@ export default function HomeScreen() {
                 }}>
                   {row.name || row.title}
                 </div>
-                <div style={{ display: 'flex', gap: 24 }}>
+                <div style={{
+                  display: 'flex',
+                  gap: CARD_GAP,
+                  transform: `translateX(${ri === rowIndex ? -Math.max(0, colIndex - 4) * (CARD_WIDTH + CARD_GAP) : 0}px)`,
+                  transition: 'transform 0.3s ease',
+                }}>
                   {(row.items || []).map((item, ci) => (
                     <ContentCard
                       key={ci}

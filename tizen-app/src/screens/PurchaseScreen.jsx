@@ -79,7 +79,7 @@ export default function PurchaseScreen() {
               <div style={{ fontSize: 32, fontWeight: 700, marginBottom: 20 }}>
                 {pkg.name || `Plano ${i + 1}`}
               </div>
-              <div style={{ fontSize: 64, fontWeight: 900, color: focused ? '#e50914' : '#fff', marginBottom: 8 }}>
+              <div style={{ fontSize: 52, fontWeight: 900, color: focused ? '#e50914' : '#fff', marginBottom: 8, whiteSpace: 'nowrap' }}>
                 {pkg.price || '—'}
               </div>
               <div style={{ fontSize: 24, color: '#9999bb', marginBottom: 36 }}>

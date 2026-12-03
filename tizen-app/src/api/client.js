@@ -1,4 +1,18 @@
+import { mockResponse } from './mock';
+
 const CONFIG_KEY = 'unitv_server_config';
+const DEMO_KEY = 'unitv_demo';
+
+export function isDemo() {
+  try { return localStorage.getItem(DEMO_KEY) === '1'; } catch (e) { return false; }
+}
+
+export function setDemo(on) {
+  try {
+    if (on) localStorage.setItem(DEMO_KEY, '1');
+    else localStorage.removeItem(DEMO_KEY);
+  } catch (e) {}
+}
 
 let serverConfig = null;
 
@@ -47,10 +61,12 @@ export function clearAuth() {
   try {
     localStorage.removeItem('unitv_token');
     localStorage.removeItem('unitv_user');
+    localStorage.removeItem(DEMO_KEY);
   } catch {}
 }
 
 async function request(endpoint, options = {}) {
+  if (isDemo()) return mockResponse(endpoint, options.body);
   const base = buildBaseUrl();
   const url = base ? `${base}/${endpoint}` : endpoint;
   const token = getAuthToken();

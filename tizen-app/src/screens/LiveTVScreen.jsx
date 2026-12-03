@@ -69,7 +69,7 @@ export default function LiveTVScreen() {
     try {
       const res = await startPlayLive({ channelId: ch.id });
       if (res?.data?.url) {
-        navigate(SCREENS.PLAYER, { playerData: { url: res.data.url, title: ch.name } });
+        navigate(SCREENS.PLAYER, { playerData: { url: res.data.url, title: ch.name, type: 'live' } });
       } else {
         showToast('Erro ao iniciar reprodução', 'error');
       }
