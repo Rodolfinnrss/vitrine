@@ -66,17 +66,16 @@ export function clearAuth() {
 }
 
 async function request(endpoint, options = {}) {
+  // Demo mode or no server configured → use mock
   if (isDemo()) return mockResponse(endpoint, options.body);
   const base = buildBaseUrl();
   if (!base) return mockResponse(endpoint, options.body);
+
   const url = `${base}/${endpoint}`;
   const token = getAuthToken();
 
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...options.headers,
-  };
+  const headers = { 'Content-Type': 'application/json', ...options.headers };
+  if (token) headers['token'] = token; // UniqueTV uses 'token' header, not 'Authorization'
 
   const res = await fetch(url, {
     method: options.method || 'GET',
@@ -91,7 +90,14 @@ async function request(endpoint, options = {}) {
     throw err;
   }
 
-  return res.json();
+  const json = await res.json();
+  // UniqueTV API wraps in {code, data, msg}; code 0 = success
+  if (json && json.code !== undefined && json.code !== 0) {
+    const err = new Error(json.msg || json.message || `code ${json.code}`);
+    err.code = json.code;
+    throw err;
+  }
+  return json;
 }
 
 export const api = {

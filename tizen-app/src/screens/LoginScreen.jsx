@@ -51,12 +51,18 @@ export default function LoginScreen() {
     try {
       setDemo(false);
       const res = await login({ account: username.trim(), password: password.trim() });
-      if (res?.data?.token) {
-        const userInfo = res.data.userInfo || { account: res.data.account || username.trim(), nickname: res.data.nickName || res.data.nickname || username.trim() };
-        doLogin(userInfo, res.data.token);
+      const d = res?.data;
+      const token = d?.token || d?.accessToken || d?.authToken;
+      if (token) {
+        const userInfo = d.userInfo || d.user || {
+          account:  d.account  || d.userName   || d.username || username.trim(),
+          nickname: d.nickName || d.nickname   || d.displayName || username.trim(),
+          headPic:  d.headPic  || d.avatar     || d.headImg || '',
+        };
+        doLogin(userInfo, token);
         navigate(SCREENS.HOME, {}, { reset: true });
       } else {
-        showToast(res?.msg || res?.message || 'Falha no login', 'error');
+        showToast(res?.msg || res?.message || d?.msg || 'Falha no login', 'error');
       }
     } catch {
       showToast('Erro de conexão com o servidor', 'error');

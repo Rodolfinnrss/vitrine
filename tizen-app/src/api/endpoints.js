@@ -1,4 +1,12 @@
 import { api } from './client';
+import { normalizeLiveData, normalizeHomeData, normalizeItem } from './normalizer';
+
+function wrapData(fn) {
+  return function(res) {
+    if (res && res.data !== undefined) res.data = fn(res.data);
+    return res;
+  };
+}
 
 // Auth
 export const login = (data) => api.post('api/portalCore/v8/login', data);
@@ -21,14 +29,14 @@ export const terminalAuth = (data) => api.post('api/portalCore/terminalAuth', da
 export const updateDevice = (data) => api.post('api/portalCore/device/updateOrInsert', data);
 
 // Home
-export const getHome = (params) => api.get('api/portalCore/getHome', params);
+export const getHome = (params) => api.get('api/portalCore/getHome', params).then(wrapData(normalizeHomeData));
 export const getNextColumns = (params) => api.get('api/portalCore/getNextColumns', params);
 export const getColumnContents = (params) => api.get('api/portalCore/v3/getColumnContents', params);
 export const getRecommends = (params) => api.get('api/portalCore/v3/getRecommends', params);
 export const getRecommendColumnContents = (params) => api.get('api/portalCore/getRecommendColumnContents', params);
 
 // VOD
-export const getItemData = (params) => api.get('api/portalCore/v4/getItemData', params);
+export const getItemData = (params) => api.get('api/portalCore/v4/getItemData', params).then(wrapData(normalizeItem));
 export const getShelveData = (params) => api.get('api/portalCore/v3/getShelveData', params);
 export const filterGenre = (params) => api.get('api/portalCore/v3/filterGenre', params);
 export const filterByContent = (params) => api.get('api/portalCore/v3/filterByContent', params);
@@ -36,7 +44,7 @@ export const startPlayVOD = (data) => api.post('api/portalCore/v10/startPlayVOD'
 export const getColumnRecommend = (params) => api.get('api/portalCore/v3/getColumnRecommendResource', params);
 
 // Live TV
-export const getLiveData = (params) => api.get('api/portalCore/v6/getLiveData', params);
+export const getLiveData = (params) => api.get('api/portalCore/v6/getLiveData', params).then(wrapData(normalizeLiveData));
 export const startPlayLive = (data) => api.post('api/portalCore/v4/startPlayLive', data);
 export const startPlayBTV = (data) => api.post('api/portalCore/v6/startPlayBTV', data);
 export const getProgram = (params) => api.get('api/portalCore/v3/getProgram', params);
