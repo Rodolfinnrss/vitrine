@@ -1,4 +1,27 @@
-var DEMO_VIDEO = 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8';
+import { findStream } from './iptv';
+
+// Fallback sample videos (Google public test bucket – different for each item)
+var SAMPLES = [
+  'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+  'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
+  'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+  'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4',
+  'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4',
+  'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4',
+  'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4',
+  'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutbackOnStreetAndDirt.mp4',
+  'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4',
+  'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WhatCarCanYouGetForAGrand.mp4',
+];
+
+function sampleFor(seed) {
+  var n = typeof seed === 'string'
+    ? seed.split('').reduce(function(a, c) { return a + c.charCodeAt(0); }, 0)
+    : (seed || 0);
+  return SAMPLES[Math.abs(n) % SAMPLES.length];
+}
+
+var DEMO_VIDEO = SAMPLES[0];
 
 function esc(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
@@ -229,6 +252,12 @@ var LIVE_GROUPS = [
   },
 ];
 
+// Fast lookup: channelId → channel object
+var CH_BY_ID = {};
+LIVE_GROUPS.forEach(function(g) {
+  (g.channels || []).forEach(function(c) { CH_BY_ID[c.id] = c; });
+});
+
 var routes = {
   'api/portalCore/v8/login': function(p, body) {
     var user = (body && body.account) || 'demo';
@@ -243,8 +272,20 @@ var routes = {
   },
   'api/portalCore/getHome': function() { return { rows: HOME_ROWS }; },
   'api/portalCore/v6/getLiveData': function() { return LIVE_GROUPS; },
-  'api/portalCore/v4/startPlayLive': function() { return { url: DEMO_VIDEO }; },
-  'api/portalCore/v10/startPlayVOD': function() { return { url: DEMO_VIDEO }; },
+  'api/portalCore/v4/startPlayLive': function(p, body) {
+    var cid = body && body.channelId;
+    var ch = cid && CH_BY_ID[cid];
+    if (ch) {
+      var live = findStream(ch.name);
+      if (live) return { url: live };
+    }
+    // fallback: different video per channel so it doesn't look identical
+    return { url: sampleFor(cid) };
+  },
+  'api/portalCore/v10/startPlayVOD': function(p, body) {
+    var iid = (body && body.itemId) || (p && p.itemId) || '';
+    return { url: sampleFor(iid) };
+  },
   'api/portalCore/v4/getItemData': function(p) {
     return ALL_ITEMS.filter(function(i) { return String(i.id) === String(p.itemId); })[0] || null;
   },
