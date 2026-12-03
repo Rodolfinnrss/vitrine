@@ -1,0 +1,73 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:root {
+  --bg-primary: #0a0a0f;
+  --bg-secondary: #12121a;
+  --bg-card: #1a1a26;
+  --bg-card-hover: #252538;
+  --accent: #e50914;
+  --accent-hover: #ff1a1a;
+  --text-primary: #ffffff;
+  --text-secondary: #9999bb;
+  --text-muted: #555577;
+  --focus-ring: #e50914;
+  --focus-scale: 1.08;
+  --radius: 8px;
+  --radius-lg: 16px;
+  --transition: 150ms ease;
+  --font: 'Helvetica Neue', Arial, sans-serif;
+}
+
+html, body {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font);
+  font-size: 28px;
+  line-height: 1.4;
+}
+
+#root {
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  position: relative;
+}
+
+button, [tabindex] {
+  outline: none;
+  cursor: pointer;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+::-webkit-scrollbar {
+  display: none;
+}
+
+.focused {
+  outline: 4px solid var(--focus-ring) !important;
+  outline-offset: 4px;
+  transform: scale(var(--focus-scale));
+  transition: transform var(--transition), outline var(--transition);
+  z-index: 10;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+}
