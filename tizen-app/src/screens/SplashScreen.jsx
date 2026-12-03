@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
 import { useApp, SCREENS } from '../store/AppContext';
-import { getConfig, getSlbInfo, terminalAuth } from '../api/endpoints';
 import { registerTizenKeys } from '../hooks/useKeyNav';
+import { fetchGslbConfig } from '../api/firebase';
+import { getServerConfig, setDemo } from '../api/client';
 
 export default function SplashScreen() {
   const { navigate, configureServer, token } = useApp();
@@ -14,15 +15,17 @@ export default function SplashScreen() {
   async function boot() {
     await new Promise(r => setTimeout(r, 1200));
 
-    try {
-      const slb = await getSlbInfo();
-      if (slb?.data) {
-        configureServer({
-          agreement: slb.data.agreement || 'https',
-          ip: slb.data.ip || slb.data.host,
-        });
-      }
-    } catch {}
+    // Try to get server config from Firebase GSLB
+    var stored = getServerConfig();
+    if (!stored || !stored.ip) {
+      try {
+        var config = await fetchGslbConfig();
+        if (config) {
+          configureServer(config);
+          setDemo(false);
+        }
+      } catch (e) {}
+    }
 
     if (token) {
       navigate(SCREENS.HOME);

@@ -1,4 +1,4 @@
-const DEMO_VIDEO = 'demo.mp4';
+var DEMO_VIDEO = 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8';
 
 function esc(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
@@ -230,6 +230,17 @@ var LIVE_GROUPS = [
 ];
 
 var routes = {
+  'api/portalCore/v8/login': function(p, body) {
+    var user = (body && body.account) || 'demo';
+    return {
+      token: 'demo-token-' + Date.now(),
+      tokenExpireTime: Date.now() + 30 * 86400000,
+      userInfo: { account: user, nickname: user, headPic: '' },
+    };
+  },
+  'api/portalCore/v14/getSlbInfo': function() {
+    return { agreement: 'https', ip: 'demo.local', slbCode: 'demo' };
+  },
   'api/portalCore/getHome': function() { return { rows: HOME_ROWS }; },
   'api/portalCore/v6/getLiveData': function() { return LIVE_GROUPS; },
   'api/portalCore/v4/startPlayLive': function() { return { url: DEMO_VIDEO }; },

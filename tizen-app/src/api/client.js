@@ -68,7 +68,8 @@ export function clearAuth() {
 async function request(endpoint, options = {}) {
   if (isDemo()) return mockResponse(endpoint, options.body);
   const base = buildBaseUrl();
-  const url = base ? `${base}/${endpoint}` : endpoint;
+  if (!base) return mockResponse(endpoint, options.body);
+  const url = `${base}/${endpoint}`;
   const token = getAuthToken();
 
   const headers = {
