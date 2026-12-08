@@ -1,0 +1,31 @@
+# Build de teste no PC (Linux) com SDL2 e zlib do sistema:
+#   make -f Makefile.linux          -> ./droidlink
+#   make -f Makefile.linux test     -> testes unitários
+CC      ?= cc
+CFLAGS  ?= -O2 -g
+CFLAGS  += -std=gnu11 -Wall -Wextra -Wno-unused-parameter
+CFLAGS  += $(shell pkg-config --cflags sdl2 zlib)
+LDLIBS  += $(shell pkg-config --libs sdl2 zlib) -lm
+
+SRCS := src/main.c src/rfb.c src/des.c src/keymap.c src/font.c src/view.c \
+        src/config.c src/ps5_mouse.c
+
+all: droidlink
+
+droidlink: $(SRCS) src/*.h
+	$(CC) $(CFLAGS) -o $@ $(SRCS) $(LDLIBS)
+
+tests/test_des: tests/test_des.c src/des.c
+	$(CC) $(CFLAGS) -o $@ $^
+
+tests/test_keymap: tests/test_keymap.c src/keymap.c
+	$(CC) $(CFLAGS) -o $@ $^
+
+test: tests/test_des tests/test_keymap
+	./tests/test_des
+	./tests/test_keymap
+
+clean:
+	rm -f droidlink tests/test_des tests/test_keymap
+
+.PHONY: all test clean
