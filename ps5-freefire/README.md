@@ -210,6 +210,12 @@ ANGLE, que entrega o ES 2 pedido. Na pasta do jogo, em
 - `settings.txt` com `renderer=3` (ANGLE);
 - `touchmap.txt`: o motor 1.0.0 só lê o layout dessa pasta, não da raiz do app.
 
+Para conferir no `android.log`, olhe a linha `game: folder ..., renderer ...` da última
+abertura. Se ela ainda disser `renderer auto` e aparecer `touch map: none`, o motor não achou
+os dois arquivos: eles estão em outra pasta ou com outro nome. A pasta certa fica ao lado do
+`android.log`, em `data/games/`. O nome dela termina em `.xapk`, mas é uma pasta, e dentro dela
+fica a pasta `apk` com o jogo extraído. Com o ANGLE ligado, aparece `gl: renderer ANGLE`.
+
 ## Limites e riscos
 
 - **Anticheat:** eu não vou desligar, contornar nem enganar o anticheat do Free Fire. Se ele
