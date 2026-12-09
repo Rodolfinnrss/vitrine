@@ -11,10 +11,48 @@ index 209d9ce..2b50678 100644
  // The log is written by its own thread: a game thread only copies its line into
  // memory (writing + flushing each line to disk and klog cost ~1 ms, every frame:
 diff --git a/src/arm_cpu.cpp b/src/arm_cpu.cpp
-index a39b5b0..9d7b7c5 100644
+index a39b5b0..5bc877a 100644
 --- a/src/arm_cpu.cpp
 +++ b/src/arm_cpu.cpp
-@@ -354,6 +354,49 @@ extern "C" void droid_trace_write(const char *line, int n) {
+@@ -343,17 +343,84 @@ static void where(std::uint64_t a, char *out, size_t n); // below: lib+offset
+ #define APP0 "/app0"
+ #endif
+ extern "C" void droid_trace_write(const char *line, int n);
+-static void trace_write(const char *line, int n) { droid_trace_write(line, n); }
++extern "C" void droid_trace_flush(void);
++// (Free Fire patch) the hostcall lines go through a buffer: a write() a line costs ~1 ms on the
++// console, and a traced library crawled. Written at 256 KB, at each thread report (a stalled
++// game's trace is on disk), and before any line of droid_trace_write (exits, crashes) - in order.
++static std::mutex trace_m;
++static int trace_fd = -2;
++static char trace_buf[256 << 10];
++static size_t trace_len;
++static void trace_flush_locked() {
++    if (trace_fd == -2) trace_fd = open(APP0 "/trace.txt", O_WRONLY | O_CREAT | O_TRUNC, 0666);
++    if (trace_fd >= 0 && trace_len) (void)!write(trace_fd, trace_buf, trace_len);
++    trace_len = 0;
++}
++static void trace_write(const char *line, int n) {
++    if (n <= 0) return;
++    std::lock_guard<std::mutex> g(trace_m);
++    if (trace_len + (size_t)n > sizeof trace_buf) trace_flush_locked();
++    std::memcpy(trace_buf + trace_len, line, (size_t)n);
++    trace_len += (size_t)n;
++}
++extern "C" void droid_trace_flush(void) {
++    std::lock_guard<std::mutex> g(trace_m);
++    trace_flush_locked();
++}
+ extern "C" void droid_trace_write(const char *line, int n) {
+-    static int fd = -2;
+-    static std::mutex m;
+-    std::lock_guard<std::mutex> g(m);
+-    if (fd == -2) fd = open(APP0 "/trace.txt", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+-    if (fd >= 0 && n > 0) (void)!write(fd, line, (size_t)n);
++    std::lock_guard<std::mutex> g(trace_m);
++    trace_flush_locked();
++    if (trace_fd >= 0 && n > 0) (void)!write(trace_fd, line, (size_t)n);
+ }
  extern "C" int droid_host_trace = 0; // arm_modules.c: trace a library's init calls
  static std::atomic<int> host_trace_lines{ 0 };
  
@@ -23,6 +61,9 @@ index a39b5b0..9d7b7c5 100644
 +// trace.txt with what each returned, from their first constructor on. An strace of a library.
 +extern "C" void *arm_module_at(std::uint64_t addr, const char **name, const char **path);
 +extern "C" int droid_trace_libs_active = 0; // arm_imports.c: raw syscalls into trace.txt too
++// our own ARM code outside every library (arm_imports.c's call benchmark: 200 000 calls at the
++// first frame): never "anon"
++extern "C" std::uint64_t droid_own_arm_lo = 0, droid_own_arm_hi = 0;
 +static char trace_libs[8][64];
 +static int trace_lib_count;
 +static bool trace_anon;
@@ -55,7 +96,7 @@ index a39b5b0..9d7b7c5 100644
 +    }
 +    if (!state) return false;
 +    const char *name = nullptr;
-+    if (!arm_module_at(lr, &name, nullptr)) return trace_anon;
++    if (!arm_module_at(lr, &name, nullptr)) return trace_anon && !(lr >= droid_own_arm_lo && lr < droid_own_arm_hi);
 +    for (int i = 0; i < trace_lib_count; i++)
 +        if (name && !std::strcmp(name, trace_libs[i])) return true;
 +    return false;
@@ -64,7 +105,7 @@ index a39b5b0..9d7b7c5 100644
  // AddressSanitizer's death callback: the crashing thread's last ARM->host call (thread_local
  // last_import is still valid there), which names the host library function that faulted.
  extern "C" void __sanitizer_set_death_callback(void (*)()) __attribute__((weak));
-@@ -721,7 +764,7 @@ struct Cpu final : Dynarmic::A64::UserCallbacks {
+@@ -721,7 +788,7 @@ struct Cpu final : Dynarmic::A64::UserCallbacks {
              x[i] = jit->GetRegister(i);
              v[i] = jit->GetVector(i);
          }
@@ -73,8 +114,16 @@ index a39b5b0..9d7b7c5 100644
          if (trace_this) {
              char at[96];
              where(te.lr, at, sizeof(at));
+@@ -1960,6 +2027,7 @@ extern "C" int arm_depth(void) { return ts.depth; }
+ extern "C" void arm_threads_report(void) {
+     static std::uint64_t last_calls[MAX_THREAD_INFO];
+     const int n = std::min(thread_info_count.load(), MAX_THREAD_INFO);
++    droid_trace_flush(); // (trace.txt up to now: a stalled game's last calls)
+     droid_log("arm: thread report (%d threads)", n);
+     for (int i = 0; i < n; i++) {
+         ThreadInfo &t = thread_infos[i];
 diff --git a/src/arm_imports.c b/src/arm_imports.c
-index c0996a4..0883f3c 100644
+index c0996a4..0bd0f2c 100644
 --- a/src/arm_imports.c
 +++ b/src/arm_imports.c
 @@ -20,6 +20,7 @@
@@ -97,7 +146,17 @@ index c0996a4..0883f3c 100644
          static int lines;
          char line[200];
          const int k = snprintf(line, sizeof(line), "rawsys: [%#llx] %ld(%#llx, %#llx, %#llx, %#llx)\n",
-@@ -1665,6 +1666,7 @@ int arm_imports_known(const char *in_path) {
+@@ -1627,6 +1628,9 @@ void arm_bench_calls(void) {
+     uint32_t *c = droid_jit_alloc(sizeof(bench_code));
+     if (!c) return;
+     memcpy(c, bench_code, sizeof(bench_code));
++    extern uint64_t droid_own_arm_lo, droid_own_arm_hi; // arm_cpu.cpp: not a game's code (trace_libs.txt)
++    droid_own_arm_lo = (uint64_t)(uintptr_t)c;
++    droid_own_arm_hi = droid_own_arm_lo + sizeof(bench_code);
+     uint64_t thunk = arm_thunk("bench_nop", (void *)bench_nop_host);
+     typedef uint64_t (*bench_fn)(uint64_t, uint64_t);
+     bench_fn b = (bench_fn)arm_callback((uint64_t)c);
+@@ -1665,6 +1669,7 @@ int arm_imports_known(const char *in_path) {
              if (strcmp(arm_table[i].name, name) == 0) p = arm_table[i].fn;
          if (!p) p = linux_abi_resolve(name);
          if (!p) p = droid_resolve(name);
@@ -105,7 +164,7 @@ index c0996a4..0883f3c 100644
          if (!p && !strncmp(name, "vk", 2)) p = vk_bridge_dlsym(name);
          if (p) {
              fprintf(out, "%s\n", name);
-@@ -1702,6 +1704,9 @@ void *arm_import(const char *name, int is_data) {
+@@ -1702,6 +1707,9 @@ void *arm_import(const char *name, int is_data) {
          if (strcmp(arm_table[i].name, name) == 0) p = arm_table[i].fn;
      if (!p) p = linux_abi_resolve(name);
      if (!p) p = droid_resolve(name);

@@ -275,8 +275,11 @@ Daqui para a frente, só entendendo o que o código decifrado do anticheat esper
 passar, e isso é contornar o anticheat. Por isso o projeto para aqui para o Free Fire. O motor
 (teclado e mouse, runtime de C++) continua servindo para jogos sem anticheat.
 
-Próximo passo: o `FreeFire-diagnostico.zip` traz o motor com o `trace_libs.txt` (`libanort.so`
-e `anon`). Com ele, o `trace.txt` mostra cada chamada da `libanort` ao sistema e o que ela
+Próximo passo: o `FreeFire-diagnostico.zip` traz o motor com o `trace_libs.txt` (`libanort.so`).
+A primeira versão também tinha `anon`, que pegava o teste de velocidade do próprio motor
+(`arm_bench_calls`, 202 mil chamadas, cada uma gravada no disco na hora) e deixava a tela vazia
+por minutos. Na versão 2 o teste do motor fica de fora do `anon` e o `trace.txt` é gravado em
+blocos de 256 KB. Com ele, o `trace.txt` mostra cada chamada da `libanort` ao sistema e o que ela
 recebeu de volta. Se alguma função padrão do Android estiver respondendo diferente de um
 celular (criar thread, `dlopen`, semáforo, syscall), ela aparece ali e dá para consertar no
 motor. Se o registro mostrar o anticheat recusando o ambiente, aí é o fim da linha.
