@@ -1,5 +1,5 @@
 diff --git a/src/app_main.c b/src/app_main.c
-index 209d9ce..5b09530 100644
+index 209d9ce..4873698 100644
 --- a/src/app_main.c
 +++ b/src/app_main.c
 @@ -86,6 +86,7 @@ static void notify(const char *msg) {
@@ -105,7 +105,7 @@ index 209d9ce..5b09530 100644
  static void crash_handler(int sig, siginfo_t *info, void *ctx) {
      ucontext_t *uc = ctx;
      uint64_t rip = (uint64_t)UC_RIP(uc);
-@@ -1456,15 +1522,15 @@ static void crash_handler(int sig, siginfo_t *info, void *ctx) {
+@@ -1456,38 +1522,60 @@ static void crash_handler(int sig, siginfo_t *info, void *ctx) {
          char l[160];
          int k = snprintf(l, sizeof(l), "CRASH signal %d at %p, rip %#llx (eboot+%#llx)\n", sig, info->si_addr,
                           (unsigned long long)rip, (unsigned long long)(rip - (uint64_t)(uintptr_t)&main));
@@ -120,11 +120,23 @@ index 209d9ce..5b09530 100644
          k = snprintf(l, sizeof(l), "CRASH last own memmove: dst %p src %p n %#llx\n", droid_memmove_last[0],
                       droid_memmove_last[1], (unsigned long long)(uintptr_t)droid_memmove_last[2]);
 -        droid_trace_write(l, k);
+-        { // this thread's last calls out of ARM code, with the ARM caller (library+offset)
 +        crash_line(l, k);
-         { // this thread's last calls out of ARM code, with the ARM caller (library+offset)
++        { // where the ARM code was, then this thread's last 16 calls out of ARM code (the newest
++          // last), with the ARM caller (library+offset). (The oldest 12 of the ring were shown before:
++          // Free Fire's crash showed calls from long before it.)
++            int arm_crash_position(char *out, size_t n); // arm_cpu.cpp
++            int arm_trace_count(void);
++            char pl[400];
++            int pk = arm_crash_position(pl, sizeof(pl));
++            if (pk > 0) crash_line(pl, pk < (int)sizeof(pl) ? pk : (int)sizeof(pl) - 1);
              const char *tn;
              uint64_t tlr, t0, t1, t2, tr;
-@@ -1474,7 +1540,7 @@ static void crash_handler(int sig, siginfo_t *info, void *ctx) {
+-            for (int i = 0; i < 12 && arm_trace_get(i, &tn, &tlr, &t0, &t1, &t2, &tr); i++) {
++            const int count = arm_trace_count(), first = count > 16 ? count - 16 : 0;
++            for (int i = first; i < count && arm_trace_get(i, &tn, &tlr, &t0, &t1, &t2, &tr); i++) {
+                 const char *mn = "?";
+                 so_module *m = arm_module_at(tlr, &mn, NULL);
                  k = snprintf(l, sizeof(l), "CRASH call %2d: %.40s from %s+%#llx (%#llx, %#llx, %#llx) -> %#llx\n", i,
                               tn, mn, (unsigned long long)(m ? tlr - (uint64_t)m->base : tlr), (unsigned long long)t0,
                               (unsigned long long)t1, (unsigned long long)t2, (unsigned long long)tr);
@@ -133,7 +145,27 @@ index 209d9ce..5b09530 100644
              }
          }
          // return addresses on the stack: values inside our own code (eboot+...), the JIT's, or the
-@@ -1487,7 +1553,7 @@ static void crash_handler(int sig, siginfo_t *info, void *ctx) {
+         // console's libraries (0x8000...); the callers of abort()
+         const uint64_t *sp = (const uint64_t *)UC_RSP(uc);
+         const uint64_t me = (uint64_t)(uintptr_t)&main;
+-        for (int i = 0, shown = 0; i < 512 && shown < 40; i++) {
++        int words = 512; // up to the stack's end (past it, the scan crashed the report: Free Fire)
++#ifndef DROID_PC
++        {
++            int sceKernelQueryMemoryProtection(void *addr, void **start, void **end, uint32_t *prot);
++            void *s0 = NULL, *e0 = NULL;
++            uint32_t pr = 0;
++            if (sceKernelQueryMemoryProtection((void *)sp, &s0, &e0, &pr) == 0 && (char *)e0 > (char *)sp) {
++                const size_t left = (size_t)((char *)e0 - (char *)sp) / 8;
++                if (left < (size_t)words) words = (int)left;
++            } else {
++                words = 0;
++            }
++        }
++#endif
++        for (int i = 0, shown = 0; i < words && shown < 40; i++) {
+             const uint64_t v = sp[i];
+             const int ours = v > me && v - me < (96u << 20), sys = v >= 0x800000000ull && v < 0x900000000ull;
              if (!ours && !sys && !arm_in_jit(v)) continue;
              k = snprintf(l, sizeof(l), "CRASH  sp[%d] %#llx %s+%#llx\n", i, (unsigned long long)v,
                           ours ? "eboot" : sys ? "system" : "jit", (unsigned long long)(ours ? v - me : v));
@@ -142,7 +174,7 @@ index 209d9ce..5b09530 100644
              shown++;
          }
      }
-@@ -1571,7 +1637,7 @@ static void crash_setup(void) {
+@@ -1571,7 +1659,7 @@ static void crash_setup(void) {
      static char alt[64 << 10];
      stack_t ss = { .ss_sp = alt, .ss_size = sizeof(alt), .ss_flags = 0 };
      sigaltstack(&ss, NULL);
@@ -151,7 +183,7 @@ index 209d9ce..5b09530 100644
      for (size_t i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++) sigaction(sigs[i], &sa, NULL);
      if (!said++) say(0, "crash report on; main at %p", (void *)&main);
  }
-@@ -1616,6 +1682,19 @@ static void check_imports(void) {
+@@ -1616,6 +1704,19 @@ static void check_imports(void) {
  
  int arm_imports_known(const char *in_path); // arm_imports.c: the APK scanner's list
  
@@ -172,7 +204,7 @@ index 209d9ce..5b09530 100644
  static void exit_note(void) {
      char l[96];
 diff --git a/src/arm_cpu.cpp b/src/arm_cpu.cpp
-index a39b5b0..d41e39a 100644
+index a39b5b0..5ac4e94 100644
 --- a/src/arm_cpu.cpp
 +++ b/src/arm_cpu.cpp
 @@ -343,17 +343,99 @@ static void where(std::uint64_t a, char *out, size_t n); // below: lib+offset
@@ -281,7 +313,49 @@ index a39b5b0..d41e39a 100644
  // AddressSanitizer's death callback: the crashing thread's last ARM->host call (thread_local
  // last_import is still valid there), which names the host library function that faulted.
  extern "C" void __sanitizer_set_death_callback(void (*)()) __attribute__((weak));
-@@ -721,7 +803,16 @@ struct Cpu final : Dynarmic::A64::UserCallbacks {
+@@ -606,11 +688,24 @@ struct Cpu final : Dynarmic::A64::UserCallbacks {
+         return true;
+ #endif
+     }
++    // Android's arm64 ignores a pointer's top byte in loads and stores (TBI: tagged pointers - the
++    // heap's tags, an obfuscator's marks): on x86 that address isn't canonical and faults, and the
++    // access comes here. The tag comes off, as on the phone.
++    static VAddr untag(VAddr a) {
++        if (!(a >> 56) || ((a >> 48) & 0xFF)) return a;
++        static std::atomic<int> told{ 0 };
++        if (told.fetch_add(1) == 0)
++            droid_log("arm: a tagged pointer (top byte %#llx): the tag ignored, as Android's arm64 does",
++                      (unsigned long long)(a >> 56));
++        return a & 0x00FFFFFFFFFFFFFFull;
++    }
+     template <typename T> T rd(VAddr a) {
++        a = untag(a);
+         if (heapguard_hit(a, sizeof(T), 0)) return T{};
+         return bad(a, 0) ? T{} : load<T>(a);
+     }
+     template <typename T> void wr(VAddr a, T v) {
++        a = untag(a);
+         if (heapguard_hit(a, sizeof(T), 1)) return;
+         if (!bad(a, 1)) store(a, v);
+     }
+@@ -634,6 +729,7 @@ struct Cpu final : Dynarmic::A64::UserCallbacks {
+     void MemoryWrite128(VAddr a, Vector v) override { wr(a, v); }
+ 
+     template <typename T> bool exclusive(VAddr a, T v, T expected) {
++        a = untag(a);
+         exclusive_calls.fetch_add(1, std::memory_order_relaxed); // the speed report: atomics out of the JIT
+         return __atomic_compare_exchange_n(reinterpret_cast<T *>(a), &expected, v, false,
+                                            __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+@@ -643,7 +739,7 @@ struct Cpu final : Dynarmic::A64::UserCallbacks {
+     bool MemoryWriteExclusive32(VAddr a, std::uint32_t v, std::uint32_t e) override { return exclusive(a, v, e); }
+     bool MemoryWriteExclusive64(VAddr a, std::uint64_t v, std::uint64_t e) override { return exclusive(a, v, e); }
+     bool MemoryWriteExclusive128(VAddr a, Vector v, Vector e) override {
+-        return __atomic_compare_exchange(reinterpret_cast<unsigned __int128 *>(a),
++        return __atomic_compare_exchange(reinterpret_cast<unsigned __int128 *>(untag(a)),
+                                          reinterpret_cast<unsigned __int128 *>(&e),
+                                          reinterpret_cast<unsigned __int128 *>(&v), false,
+                                          __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+@@ -721,7 +817,16 @@ struct Cpu final : Dynarmic::A64::UserCallbacks {
              x[i] = jit->GetRegister(i);
              v[i] = jit->GetVector(i);
          }
@@ -299,20 +373,56 @@ index a39b5b0..d41e39a 100644
          if (trace_this) {
              char at[96];
              where(te.lr, at, sizeof(at));
-@@ -1551,6 +1642,12 @@ void deliver_signals(Cpu *cur) {
+@@ -1224,6 +1329,22 @@ static void report_bad_access(Cpu *cpu) {
+ 
+ // A crash report's ARM half (app_main.c's handler): this thread's registers, the
+ // return addresses on its stacks, its last calls. Nothing when it runs no ARM code.
++// The crash report's ARM lines (app_main.c writes them with a bare write): where the ARM code
++// was (its block's start: dynarmic keeps the PC per block), and how many calls out of ARM code
++// this thread's ring holds (the newest are the ones that tell)
++extern "C" int arm_crash_position(char *out, size_t n) {
++    if (ts.depth <= 0 || !ts.cpus[ts.depth - 1]) return 0;
++    Cpu *c = ts.cpus[ts.depth - 1];
++    char pc[96], lr[96];
++    where(c->jit->GetPC(), pc, sizeof(pc));
++    where(c->jit->GetRegister(30), lr, sizeof(lr));
++    return std::snprintf(out, n, "CRASH arm: pc %s (its block), lr %s, sp %#llx, x0 %#llx x1 %#llx x2 %#llx x8 %#llx\n", pc,
++                         lr, (unsigned long long)c->jit->GetSP(), (unsigned long long)c->jit->GetRegister(0),
++                         (unsigned long long)c->jit->GetRegister(1), (unsigned long long)c->jit->GetRegister(2),
++                         (unsigned long long)c->jit->GetRegister(8));
++}
++extern "C" int arm_trace_count(void) { return int(trace_pos < TRACE_N ? trace_pos : TRACE_N); }
++
+ extern "C" void arm_crash_state(void) {
+     if (ts.depth > 0 && ts.cpus[ts.depth - 1]) report_state(ts.cpus[ts.depth - 1], "crash");
+ }
+@@ -1540,6 +1661,17 @@ extern "C" int arm_in_sig_handler(void) { return in_sig_handler; }
+ extern "C" int arm_sig_log_on(void) { return sig_log(); }
+ extern "C" int arm_thread_index(void) { return int(thread_info() - thread_infos); }
+ 
++// A handler that can't be ARM code (not 4-aligned: Free Fire's libanort sets SIGABRT, SIGSEGV,
++// SIGILL, SIGTRAP and SIGBUS to libc's nice + a random offset, on purpose). On a phone the thread
++// faults there and the process ends: so here too, said in android.log.
++extern "C" void droid_game_exit_note(const char *how, int code); // app_main.c
++[[noreturn]] static void not_code_handler(int sig, std::uint64_t handler) {
++    droid_log("arm: signal %d arrived; its handler %#llx is not ARM code: on a phone the process ends here", sig,
++              (unsigned long long)handler);
++    droid_game_exit_note("a signal whose handler is not code", 128 + sig);
++    _exit(128 + sig);
++}
++
+ void deliver_signals(Cpu *cur) {
+     ThreadInfo *info = thread_info();
+     for (int rounds = 0; rounds < 64; rounds++) {
+@@ -1551,6 +1683,7 @@ void deliver_signals(Cpu *cur) {
          const std::uint64_t handler = a.handler.load();
          const int flags = a.flags.load();
          if (handler <= 1) continue; // default / ignored: nothing to run (no process to end here)
-+        if (handler & 3) { // an ARM64 function is 4-aligned: on a phone the thread faults there
-+            droid_log("arm: signal %d's handler %#llx is not ARM code (not 4-aligned): not run", sig,
-+                      (unsigned long long)handler);
-+            droid_log_flush();
-+            continue;
-+        }
++        if (handler & 3) not_code_handler(sig, handler);
          auto &j = *cur->jit;
          const std::uint64_t at = (j.GetSP() - 256 - sizeof(LinuxSigFrame)) & ~std::uint64_t(15);
          auto *f = reinterpret_cast<LinuxSigFrame *>(at);
-@@ -1955,11 +2052,24 @@ extern "C" int arm_trace_get(int i, const char **name, std::uint64_t *lr, std::u
+@@ -1955,11 +2088,24 @@ extern "C" int arm_trace_get(int i, const char **name, std::uint64_t *lr, std::u
  
  extern "C" int arm_depth(void) { return ts.depth; }
  
@@ -337,7 +447,7 @@ index a39b5b0..d41e39a 100644
      droid_log("arm: thread report (%d threads)", n);
      for (int i = 0; i < n; i++) {
          ThreadInfo &t = thread_infos[i];
-@@ -2093,9 +2203,15 @@ extern "C" int arm_sig_action(int sig, std::uint64_t handler, std::uint64_t mask
+@@ -2093,9 +2239,15 @@ extern "C" int arm_sig_action(int sig, std::uint64_t handler, std::uint64_t mask
              sigaction(SIGUSR2, &k, nullptr);
              droid_log("arm: signals for ARM code on (first handler: signal %d)", sig);
          }
@@ -356,16 +466,11 @@ index a39b5b0..d41e39a 100644
      }
      return 0;
  }
-@@ -2229,6 +2345,12 @@ static void deliver_signals_outside() {
+@@ -2229,6 +2381,7 @@ static void deliver_signals_outside() {
          const std::uint64_t handler = a.handler.load();
          const int flags = a.flags.load();
          if (handler <= 1) continue;
-+        if (handler & 3) {
-+            droid_log("arm: signal %d's handler %#llx is not ARM code (not 4-aligned): not run", sig,
-+                      (unsigned long long)handler);
-+            droid_log_flush();
-+            continue;
-+        }
++        if (handler & 3) not_code_handler(sig, handler);
          auto *f = reinterpret_cast<LinuxSigFrame *>(space);
          std::memset(f, 0, sizeof(*f));
          f->info.signo = sig;
@@ -788,10 +893,90 @@ index 61ea09d..ac7baa7 100644
      errno = ENOSYS;
      return -1;
 diff --git a/src/linux_abi.c b/src/linux_abi.c
-index 147fb6e..f04e090 100644
+index 147fb6e..3400c6d 100644
 --- a/src/linux_abi.c
 +++ b/src/linux_abi.c
-@@ -2356,8 +2356,32 @@ static long l_signal(int sig, long handler) {
+@@ -1939,6 +1939,7 @@ static int file_map_at(const void *addr) {
+ 
+ static int mm_log(void);
+ static void mm_say(const char *what, void *addr, size_t len, long a, long b);
++static int engine_memory(const char *what, const void *addr, size_t len, long arg); // below
+ static void *l_mmap(void *addr, size_t len, int prot, int flags, int fd, long off) {
+     if (fd >= 0 && vfile_owns(fd)) { // (a file read out of the .ipa: no mapping of it)
+         droid_log("mmap of a file read from the .ipa (fd %d, %zu bytes): refused", fd, len);
+@@ -1962,6 +1963,10 @@ static void *l_mmap(void *addr, size_t len, int prot, int flags, int fd, long of
+         logged++;
+         droid_log("mmap(%p, %zu KB, prot %d, flags %#x, fd %d, off %ld)", addr, len >> 10, prot, flags, fd, off);
+     }
++    if ((flags & L_MAP_FIXED) && engine_memory("mmap(MAP_FIXED)", addr, len, flags)) {
++        errno = ENOMEM;
++        return MAP_FAILED;
++    }
+     pthread_mutex_lock(&dmap_lock);
+     vreserve *v = (flags & L_MAP_FIXED) ? vres_at(addr) : NULL;
+     if (v) { // MAP_FIXED over a reservation: turn that part on
+@@ -2066,8 +2071,44 @@ static void mm_say(const char *what, void *addr, size_t len, long a, long b) {
+     droid_log("mm: %s(%p, %zu KB, %#lx, %#lx) from %s", what, addr, len >> 10, a, b, from);
+ }
+ 
++// The engine's own memory - the JIT's code caches (the ARM code as x86), our stubs and
++// callbacks - never the game's to unmap, re-protect or map over. On a phone nothing is there:
++// the game reaches those addresses only from what we show it (/proc/self/maps lists them, as
++// Unity's unwinder needs). Free Fire's libanort unmapped one while a thread ran in it: a crash
++// (SIGBUS in the JIT's code). The call is refused, said in android.log with its caller.
++void arm_caller(char *out, size_t n); // arm_cpu.cpp: the ARM code that called (library+offset)
++void droid_log_flush(void);           // app_main.c
++int arm_jit_range(int i, uint64_t *from, uint64_t *to); // arm_cpu.cpp
++static int engine_memory(const char *what, const void *addr, size_t len, long arg) {
++    const uint64_t a = (uint64_t)(uintptr_t)addr, e = a + len;
++    uint64_t from, to;
++    for (int r = 0; arm_jit_range(r, &from, &to); r++) {
++        if (a >= to || e <= from) continue;
++        static int told;
++        if (told++ < 40) {
++            char who[160];
++            arm_caller(who, sizeof(who));
++            droid_log("mm: the game's %s(%p, %zu KB, %#lx) reaches the engine's code (%#llx-%#llx): refused - from %s",
++                      what, addr, len >> 10, arg, (unsigned long long)from, (unsigned long long)to, who);
++            droid_log_flush();
++        }
++        return 1;
++    }
++    return 0;
++}
++// A munmap that goes to the console's own munmap (a small mapping of the game's, or memory no
++// mmap of ours gave out): the first ones said, with the caller
++static void mm_foreign(const char *what, const void *addr, size_t len, long arg) {
++    static int told;
++    if (told++ >= 40) return;
++    char who[160];
++    arm_caller(who, sizeof(who));
++    droid_log("mm: %s(%p, %zu KB, %#lx) to the console's own (16 KB pages inside it) - from %s", what, addr, len >> 10, arg, who);
++}
++
+ static int l_munmap(void *addr, size_t len) {
+     if (mm_log()) mm_say("munmap", addr, len, 0, 0);
++    if (engine_memory("munmap", addr, len, 0)) return 0;
+     pthread_mutex_lock(&dmap_lock);
+     if (file_map_at(addr)) { // a kept file mapping: stays for the next mmap of it
+         pthread_mutex_unlock(&dmap_lock);
+@@ -2091,6 +2132,7 @@ static int l_munmap(void *addr, size_t len) {
+         return 0;
+     }
+     pthread_mutex_unlock(&dmap_lock);
++    mm_foreign("munmap", addr, len, 0);
+     // the PS5's pages are 16 KB, Android's 4 KB: a munmap at a 4 KB step (V8 trims its pages
+     // so) would take the whole 16 KB page with what is still in use below it. Only the 16 KB
+     // pages wholly inside go (the PC does the same: what shows here shows there)
+@@ -2102,6 +2144,7 @@ static int l_munmap(void *addr, size_t len) {
+ 
+ static int l_mprotect(void *addr, size_t len, int prot) {
+     if (mm_log()) mm_say("mprotect", addr, len, prot, 0);
++    if (engine_memory("mprotect", addr, len, prot)) return 0;
+     static int logged;
+     if (logged < 24) {
+         logged++;
+@@ -2356,8 +2399,32 @@ static long l_signal(int sig, long handler) {
      return (long)old;
  }
  static int l_sigsuspend(const uint64_t *mask) { return arm_sig_suspend(mask ? *mask : 0); }
@@ -825,7 +1010,7 @@ index 147fb6e..f04e090 100644
      int rc = arm_sig_kill(pthread_self(), sig);
      if (rc) { errno = rc; return -1; }
      return 0;
-@@ -2390,6 +2414,15 @@ static int l_pthread_attr_getstack(guest_attr *a, void **addr, size_t *size) {
+@@ -2390,6 +2457,15 @@ static int l_pthread_attr_getstack(guest_attr *a, void **addr, size_t *size) {
      return pthread_attr_getstack((pthread_attr_t *)a, addr, size);
  }
  
@@ -841,7 +1026,7 @@ index 147fb6e..f04e090 100644
  static int l_pthread_attr_destroy(guest_attr *a) {
      if (a->magic == GUEST_ATTR_MAGIC) {
          a->magic = 0;
-@@ -2577,7 +2610,7 @@ static const struct { const char *name; void *fn; } table[] = {
+@@ -2577,7 +2653,7 @@ static const struct { const char *name; void *fn; } table[] = {
      L("__memmove_chk", l_memmove_chk), L("__read_chk", l_read_chk),
      L("__strlen_chk", l_strlen_chk), L("__vsnprintf_chk", l_vsnprintf_chk),
      L("__FD_SET_chk", l_fd_set_chk), L("setjmp", l_setjmp), L("longjmp", l_longjmp),
@@ -850,7 +1035,7 @@ index 147fb6e..f04e090 100644
      L("execvp", l_fail), L("waitpid", l_fail), L("setsid", l_fail), L("popen", l_null),
      L("pclose", l_fail), L("socket", l_fail), L("accept", l_fail), L("bind", l_fail),
      L("connect", l_fail), L("listen", l_fail), L("recv", l_fail), L("recvfrom", l_fail),
-@@ -2606,7 +2639,7 @@ static const struct { const char *name; void *fn; } table[] = {
+@@ -2606,7 +2682,7 @@ static const struct { const char *name; void *fn; } table[] = {
      L("sigfillset", l_sigfillset), L("sigaddset", l_sigaddset), L("sigdelset", l_sigdelset),
      L("signal", l_signal), L("sigsuspend", l_sigsuspend), L("sigaltstack", l_zero),
      L("pthread_sigmask", l_pthread_sigmask), L("sigprocmask", l_sigprocmask), L("pthread_kill", l_pthread_kill), L("pthread_atfork", l_zero),

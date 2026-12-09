@@ -326,6 +326,27 @@ termina, o motor agora:
 - grava o relatório de crash também no `android.log`, e não só no `trace.txt`;
 - grava o log do Free Fire linha a linha, para que um fim repentino não perca as últimas linhas.
 
+O log seguinte mostrou o resto. Quem instala esses handlers é a `libanort.so` (em `+0xe2c5c`). Ela
+cria numa página de 4 KB um trecho de código para syscalls diretas e instala, para os sinais 6,
+11, 4, 5 e 7, o endereço de `nice` da libc somado a `random() & 0x3fff`. É uma armadilha
+proposital: se um desses sinais chegar, o processo morre. Não é erro do motor. Logo depois veio
+o crash de verdade: um SIGBUS com o `rip` dentro do cache do JIT da própria thread da `libanort`,
+e a última função que ela chamou foi `munmap`. Tudo indica que o jogo desmapeou ou estragou a
+memória onde o motor guarda o código ARM já traduzido para x86.
+
+Correções:
+
+- o `munmap`, o `mprotect` e o `mmap` com `MAP_FIXED` do jogo não alcançam mais a memória do
+  próprio motor (cache do JIT, stubs). Num celular não existe nada ali; o jogo só chega nesses
+  endereços pelo que o motor mostra em `/proc/self/maps`. A chamada é recusada e aparece no log
+  com quem chamou;
+- ponteiros com o byte mais alto marcado (TBI) funcionam como no ARM64 do Android, que ignora
+  esse byte nos acessos à memória. No x86, esses endereços dão falta;
+- se um sinal chegar a um handler que não é código (a armadilha acima), o processo acaba, como
+  num celular, com uma linha no log;
+- o relatório de crash mostra onde o código ARM estava e as 16 chamadas mais recentes da thread,
+  e a leitura da pilha para no fim dela (antes, passava do fim e derrubava o próprio relatório).
+
 Mais duas mudanças, para o motor agir como um celular e mostrar o que aconteceu:
 
 - `kill`/`tkill`/`tgkill` com SIGKILL para o próprio jogo e `exit_group` direto (`svc`) agora
