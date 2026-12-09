@@ -1,0 +1,11 @@
+# Remotion: dependências e builds temporários
+neymar-film/node_modules/
+neymar-film/build/
+# efeitos brutos da ElevenLabs (os aparados ficam em stick-sound-library/)
+neymar-film/public/projects/stick-sound-library/raw/
+# render intermediário e logs
+neymar/out/*_raw.mp4
+neymar/out/render_log.txt
+neymar/input/sfx_log.txt
+# regenerável com tools/add_pauses.py a partir da take A
+neymar/input/narration_paused.wav
