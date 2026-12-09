@@ -199,6 +199,17 @@ para o Free Fire, nas listas por pacote que o Hydroid usa. Isso vira um patch pa
 Esses ajustes entram no mesmo patch da pasta `hydroid/` e são compilados como em
 [Compilar](#compilar).
 
+### Primeiro teste no PS5 (Hydroid 1.0.0, Free Fire 1.132.1)
+
+O jogo carregou (libmain, libunity, Java, áudio e o contexto OpenGL) e fechou antes do
+primeiro quadro: o Unity pediu **OpenGL ES 2**, o motor deu um contexto que diz ser ES 3.0, e
+o Unity chamou uma função de ES 3 que ele não tinha carregado (endereço 0). A tentativa é o
+ANGLE, que entrega o ES 2 pedido. Na pasta do jogo, em
+`/data/homebrew/PPSA26390/data/games/<arquivo do jogo>/`, ponha:
+
+- `settings.txt` com `renderer=3` (ANGLE);
+- `touchmap.txt`: o motor 1.0.0 só lê o layout dessa pasta, não da raiz do app.
+
 ## Limites e riscos
 
 - **Anticheat:** eu não vou desligar, contornar nem enganar o anticheat do Free Fire. Se ele
