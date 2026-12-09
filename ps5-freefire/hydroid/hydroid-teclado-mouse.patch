@@ -1,5 +1,5 @@
 diff --git a/src/app_main.c b/src/app_main.c
-index 209d9ce..191fad5 100644
+index 209d9ce..5b09530 100644
 --- a/src/app_main.c
 +++ b/src/app_main.c
 @@ -86,6 +86,7 @@ static void notify(const char *msg) {
@@ -10,7 +10,18 @@ index 209d9ce..191fad5 100644
  
  // The log is written by its own thread: a game thread only copies its line into
  // memory (writing + flushing each line to disk and klog cost ~1 ms, every frame:
-@@ -906,6 +907,44 @@ static void count_entry(const char *name, void *ctx) {
+@@ -239,7 +240,9 @@ static int log_sync(void) {
+     if (on >= 0) return on;
+     extern char game_dir[256];
+     if (!game_started || !strstr(game_dir, "/games/")) return 0; // (its folder, and tools.txt, not known yet)
+-    on = droid_tool("SyncLog") != 0;
++    int droid_game_in(const char *list); // game_settings.c
++    // Free Fire: on for now (its end came with no word, the last lines still in the ring)
++    on = droid_tool("SyncLog") != 0 || droid_game_in("com.dts.freefireth");
+     return on;
+ }
+ static void say(int show, const char *fmt, ...) {
+@@ -906,6 +909,44 @@ static void count_entry(const char *name, void *ctx) {
      (*(int *)ctx)++;
  }
  
@@ -55,7 +66,7 @@ index 209d9ce..191fad5 100644
  static int has_entry(const char *name) {
      int n = 0;
      apk_each(name, count_entry, &n);
-@@ -1333,6 +1372,25 @@ static void run_apk(const char *file) {
+@@ -1333,6 +1374,25 @@ static void run_apk(const char *file) {
          pad_touch_events = 1;
          void arm_warm_start(void); // arm_cpu.cpp: WarmStart (its threads wait for Unity's libraries)
          arm_warm_start();
@@ -81,8 +92,87 @@ index 209d9ce..191fad5 100644
          int rc = unity_run(apk_libs, pad_poll);
          say(1, "Android: Unity stopped (%d)", rc);
          halt();
+@@ -1449,6 +1509,12 @@ int main(void);
+ void thread_place_init(void);
+ 
+ void droid_trace_write(const char *line, int n); // arm_cpu.cpp: trace.txt, a write() a line
++// A crash's first lines: to trace.txt and, by a bare write(), to android.log too (the log's own
++// path takes locks the crashed thread may hold; the user sends android.log)
++static void crash_line(const char *l, int k) {
++    droid_trace_write(l, k);
++    if (log_file && k > 0) (void)!write(fileno(log_file), l, (size_t)k);
++}
+ static void crash_handler(int sig, siginfo_t *info, void *ctx) {
+     ucontext_t *uc = ctx;
+     uint64_t rip = (uint64_t)UC_RIP(uc);
+@@ -1456,15 +1522,15 @@ static void crash_handler(int sig, siginfo_t *info, void *ctx) {
+         char l[160];
+         int k = snprintf(l, sizeof(l), "CRASH signal %d at %p, rip %#llx (eboot+%#llx)\n", sig, info->si_addr,
+                          (unsigned long long)rip, (unsigned long long)(rip - (uint64_t)(uintptr_t)&main));
+-        droid_trace_write(l, k);
++        crash_line(l, k);
+         const char *imp = arm_last_import();
+         k = snprintf(l, sizeof(l), "CRASH thread %#llx: ARM depth %d, last PS5 function from ARM: %.60s\n",
+                      (unsigned long long)(uintptr_t)pthread_self(), arm_depth(), imp ? imp : "-");
+-        droid_trace_write(l, k);
++        crash_line(l, k);
+         extern _Thread_local const void *droid_memmove_last[3]; // bionic_shim.c
+         k = snprintf(l, sizeof(l), "CRASH last own memmove: dst %p src %p n %#llx\n", droid_memmove_last[0],
+                      droid_memmove_last[1], (unsigned long long)(uintptr_t)droid_memmove_last[2]);
+-        droid_trace_write(l, k);
++        crash_line(l, k);
+         { // this thread's last calls out of ARM code, with the ARM caller (library+offset)
+             const char *tn;
+             uint64_t tlr, t0, t1, t2, tr;
+@@ -1474,7 +1540,7 @@ static void crash_handler(int sig, siginfo_t *info, void *ctx) {
+                 k = snprintf(l, sizeof(l), "CRASH call %2d: %.40s from %s+%#llx (%#llx, %#llx, %#llx) -> %#llx\n", i,
+                              tn, mn, (unsigned long long)(m ? tlr - (uint64_t)m->base : tlr), (unsigned long long)t0,
+                              (unsigned long long)t1, (unsigned long long)t2, (unsigned long long)tr);
+-                droid_trace_write(l, k);
++                crash_line(l, k);
+             }
+         }
+         // return addresses on the stack: values inside our own code (eboot+...), the JIT's, or the
+@@ -1487,7 +1553,7 @@ static void crash_handler(int sig, siginfo_t *info, void *ctx) {
+             if (!ours && !sys && !arm_in_jit(v)) continue;
+             k = snprintf(l, sizeof(l), "CRASH  sp[%d] %#llx %s+%#llx\n", i, (unsigned long long)v,
+                          ours ? "eboot" : sys ? "system" : "jit", (unsigned long long)(ours ? v - me : v));
+-            droid_trace_write(l, k);
++            crash_line(l, k);
+             shown++;
+         }
+     }
+@@ -1571,7 +1637,7 @@ static void crash_setup(void) {
+     static char alt[64 << 10];
+     stack_t ss = { .ss_sp = alt, .ss_size = sizeof(alt), .ss_flags = 0 };
+     sigaltstack(&ss, NULL);
+-    int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
++    int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP, SIGSYS }; // (the last two: an end, not a silence)
+     for (size_t i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++) sigaction(sigs[i], &sa, NULL);
+     if (!said++) say(0, "crash report on; main at %p", (void *)&main);
+ }
+@@ -1616,6 +1682,19 @@ static void check_imports(void) {
+ 
+ int arm_imports_known(const char *in_path); // arm_imports.c: the APK scanner's list
+ 
++// The game's own exit (_exit, exit, abort from ARM code): one line in android.log saying who
++// called it (library+offset), written out at once. _exit wrote nothing: a game that ended itself
++// looked like a crash with no report, its last lines still in the log's ring.
++void arm_caller(char *out, size_t n); // arm_cpu.cpp
++void droid_trace_flush(void);       // arm_cpu.cpp
++void droid_game_exit_note(const char *how, int code) {
++    char from[160];
++    arm_caller(from, sizeof(from));
++    say(0, "arm: the game ended itself: %s(%d), called from %s", how, code, from);
++    droid_trace_flush();
++    log_flush_now();
++}
++
+ // exit() from anywhere (a game's libc exit, our own halt): which thread, in trace.txt
+ static void exit_note(void) {
+     char l[96];
 diff --git a/src/arm_cpu.cpp b/src/arm_cpu.cpp
-index a39b5b0..9ebc126 100644
+index a39b5b0..d41e39a 100644
 --- a/src/arm_cpu.cpp
 +++ b/src/arm_cpu.cpp
 @@ -343,17 +343,99 @@ static void where(std::uint64_t a, char *out, size_t n); // below: lib+offset
@@ -209,7 +299,37 @@ index a39b5b0..9ebc126 100644
          if (trace_this) {
              char at[96];
              where(te.lr, at, sizeof(at));
-@@ -1960,6 +2051,7 @@ extern "C" int arm_depth(void) { return ts.depth; }
+@@ -1551,6 +1642,12 @@ void deliver_signals(Cpu *cur) {
+         const std::uint64_t handler = a.handler.load();
+         const int flags = a.flags.load();
+         if (handler <= 1) continue; // default / ignored: nothing to run (no process to end here)
++        if (handler & 3) { // an ARM64 function is 4-aligned: on a phone the thread faults there
++            droid_log("arm: signal %d's handler %#llx is not ARM code (not 4-aligned): not run", sig,
++                      (unsigned long long)handler);
++            droid_log_flush();
++            continue;
++        }
+         auto &j = *cur->jit;
+         const std::uint64_t at = (j.GetSP() - 256 - sizeof(LinuxSigFrame)) & ~std::uint64_t(15);
+         auto *f = reinterpret_cast<LinuxSigFrame *>(at);
+@@ -1955,11 +2052,24 @@ extern "C" int arm_trace_get(int i, const char **name, std::uint64_t *lr, std::u
+ 
+ extern "C" int arm_depth(void) { return ts.depth; }
+ 
++// The ARM code that called the PS5 function this thread is running (library+offset): who asked
++// for an exit, a signal handler... (android.log: those are rare and say why a game ended)
++extern "C" void arm_caller(char *out, size_t n) {
++    ThreadInfo *info = thread_info();
++    const std::uint64_t lr = info ? info->lr.load(std::memory_order_relaxed) : 0;
++    if (!lr) {
++        std::snprintf(out, n, "-");
++        return;
++    }
++    where(lr, out, n);
++}
++
+ // One line per ARM thread: inside which PS5 function (blocked?) or running ARM
+ // code, called from where, and how many calls it made since the last report.
  extern "C" void arm_threads_report(void) {
      static std::uint64_t last_calls[MAX_THREAD_INFO];
      const int n = std::min(thread_info_count.load(), MAX_THREAD_INFO);
@@ -217,6 +337,38 @@ index a39b5b0..9ebc126 100644
      droid_log("arm: thread report (%d threads)", n);
      for (int i = 0; i < n; i++) {
          ThreadInfo &t = thread_infos[i];
+@@ -2093,9 +2203,15 @@ extern "C" int arm_sig_action(int sig, std::uint64_t handler, std::uint64_t mask
+             sigaction(SIGUSR2, &k, nullptr);
+             droid_log("arm: signals for ARM code on (first handler: signal %d)", sig);
+         }
+-        static std::atomic<int> told{ 0 };
+-        if (handler > 1 && told.fetch_add(1) < 16)
+-            droid_log("arm: signal %d handler %#llx (flags %#x)", sig, (unsigned long long)handler, flags);
++        static std::atomic<int> told{ 0 }, odd_told{ 0 };
++        const bool odd = handler > 1 && (handler & 3);
++        if (handler > 1 && (told.fetch_add(1) < 40 || (odd && odd_told.fetch_add(1) < 40))) {
++            char from[160];
++            arm_caller(from, sizeof(from));
++            droid_log("arm: signal %d handler %#llx (flags %#x), set by %s%s", sig, (unsigned long long)handler, flags,
++                      from, odd ? " - NOT ARM code (not 4-aligned)" : "");
++            if (odd) droid_log_flush();
++        }
+     }
+     return 0;
+ }
+@@ -2229,6 +2345,12 @@ static void deliver_signals_outside() {
+         const std::uint64_t handler = a.handler.load();
+         const int flags = a.flags.load();
+         if (handler <= 1) continue;
++        if (handler & 3) {
++            droid_log("arm: signal %d's handler %#llx is not ARM code (not 4-aligned): not run", sig,
++                      (unsigned long long)handler);
++            droid_log_flush();
++            continue;
++        }
+         auto *f = reinterpret_cast<LinuxSigFrame *>(space);
+         std::memset(f, 0, sizeof(*f));
+         f->info.signo = sig;
 diff --git a/src/arm_imports.c b/src/arm_imports.c
 index c0996a4..4a59b2f 100644
 --- a/src/arm_imports.c
@@ -323,6 +475,33 @@ index c0996a4..4a59b2f 100644
      // data: as the loader says, and the media key names (untyped imports: they came out as functions)
      if (is_data || !strncmp(name, "AMEDIAFORMAT_KEY_", 17)) return p;
      if (p && !is_code(p)) {
+diff --git a/src/bionic_shim.c b/src/bionic_shim.c
+index 08a4cab..4947414 100644
+--- a/src/bionic_shim.c
++++ b/src/bionic_shim.c
+@@ -861,7 +861,13 @@ void droid_log_managed_exceptions(void) {
+     }
+ }
+ 
++void droid_game_exit_note(const char *how, int code); // app_main.c: the line in android.log
++static void b_exit(int code) {
++    droid_game_exit_note("exit", code);
++    exit(code);
++}
+ static void b_abort(void) {
++    droid_game_exit_note("abort", 0);
+     droid_log("game called abort()");
+     droid_log_managed_exceptions();
+     abort();
+@@ -974,7 +980,7 @@ static const struct { const char *name; void *fn; } table[] = {
+     P(memcpy), B("memmove", b_memmove), P(memset), P(memcmp), P(memchr), P(strlen), P(strcmp),
+     P(strncmp), P(strcpy), P(strncpy), P(strcat), P(strncat), P(strchr), P(strrchr),
+     P(strstr), B("strcasestr", droid_strcasestr), P(strdup), P(strtol), P(strtoul), P(strtod), P(strtof), P(atoi), P(atof),
+-    P(strerror), B("rand", b_rand), B("srand", b_srand), P(qsort), B("getenv", b_getenv), P(exit), P(getpid),
++    P(strerror), B("rand", b_rand), B("srand", b_srand), P(qsort), B("getenv", b_getenv), B("exit", b_exit), P(getpid),
+     // files
+     P(open), B("close", b_close), B("read", b_read), P(write), P(lseek), B("pipe", b_pipe), P(stat), P(fstat), P(unlink),
+     P(mkdir), P(rmdir), P(access), P(chdir), P(chmod), P(getcwd), P(readlink), P(isatty),
 diff --git a/src/game_file.c b/src/game_file.c
 index 28a9e5e..c03f3cf 100644
 --- a/src/game_file.c
@@ -591,11 +770,62 @@ index 9aa6162..4043d45 100644
 +void *jni_split_dirs(void);
  
  #endif
+diff --git a/src/libc_extra.c b/src/libc_extra.c
+index 61ea09d..ac7baa7 100644
+--- a/src/libc_extra.c
++++ b/src/libc_extra.c
+@@ -92,7 +92,11 @@ static void x_fd_clr_chk(int fd, fd_set *set, size_t size) {
+ }
+ 
+ // ---- processes, signals: a title has one process --------------------------------------------
+-static void x_exit(int code) { _exit(code); }
++void droid_game_exit_note(const char *how, int code); // app_main.c: the line in android.log
++static void x_exit(int code) {
++    droid_game_exit_note("_exit", code);
++    _exit(code);
++}
+ static int x_fail_nosys(void) {
+     errno = ENOSYS;
+     return -1;
 diff --git a/src/linux_abi.c b/src/linux_abi.c
-index 147fb6e..52266e6 100644
+index 147fb6e..f04e090 100644
 --- a/src/linux_abi.c
 +++ b/src/linux_abi.c
-@@ -2390,6 +2390,15 @@ static int l_pthread_attr_getstack(guest_attr *a, void **addr, size_t *size) {
+@@ -2356,8 +2356,32 @@ static long l_signal(int sig, long handler) {
+     return (long)old;
+ }
+ static int l_sigsuspend(const uint64_t *mask) { return arm_sig_suspend(mask ? *mask : 0); }
+-static int l_pthread_kill(pthread_t t, int sig) { return arm_sig_kill(t, sig); }
++// SIGKILL to itself (kill, raise, pthread_kill): on a phone the process ends there and then. Before,
++// "not supported" / nothing: a game that ended itself went on in a state no phone reaches. Said in
++// android.log with its caller (droid_game_exit_note). Other kills: said, and refused as before.
++void droid_game_exit_note(const char *how, int code); // app_main.c
++static int l_kill(int pid, int sig) {
++    if (sig == 9 && (pid == 0 || pid == getpid())) {
++        droid_game_exit_note("kill(self, SIGKILL)", 137);
++        _exit(137);
++    }
++    static int told;
++    if (told++ < 20) droid_log("arm: kill(%d, %d) asked: not supported here", pid, sig);
++    errno = ENOSYS;
++    return -1;
++}
++static int l_pthread_kill(pthread_t t, int sig) {
++    if (sig == 9) {
++        droid_game_exit_note("pthread_kill(SIGKILL)", 137);
++        _exit(137);
++    }
++    return arm_sig_kill(t, sig);
++}
+ static int l_raise(int sig) {
++    if (sig == 9) {
++        droid_game_exit_note("raise(SIGKILL)", 137);
++        _exit(137);
++    }
+     int rc = arm_sig_kill(pthread_self(), sig);
+     if (rc) { errno = rc; return -1; }
+     return 0;
+@@ -2390,6 +2414,15 @@ static int l_pthread_attr_getstack(guest_attr *a, void **addr, size_t *size) {
      return pthread_attr_getstack((pthread_attr_t *)a, addr, size);
  }
  
@@ -611,7 +841,16 @@ index 147fb6e..52266e6 100644
  static int l_pthread_attr_destroy(guest_attr *a) {
      if (a->magic == GUEST_ATTR_MAGIC) {
          a->magic = 0;
-@@ -2606,7 +2615,7 @@ static const struct { const char *name; void *fn; } table[] = {
+@@ -2577,7 +2610,7 @@ static const struct { const char *name; void *fn; } table[] = {
+     L("__memmove_chk", l_memmove_chk), L("__read_chk", l_read_chk),
+     L("__strlen_chk", l_strlen_chk), L("__vsnprintf_chk", l_vsnprintf_chk),
+     L("__FD_SET_chk", l_fd_set_chk), L("setjmp", l_setjmp), L("longjmp", l_longjmp),
+-    L("sigaction", l_sigaction), L("raise", l_raise), L("kill", l_fail), L("fork", l_fail),
++    L("sigaction", l_sigaction), L("raise", l_raise), L("kill", l_kill), L("fork", l_fail),
+     L("execvp", l_fail), L("waitpid", l_fail), L("setsid", l_fail), L("popen", l_null),
+     L("pclose", l_fail), L("socket", l_fail), L("accept", l_fail), L("bind", l_fail),
+     L("connect", l_fail), L("listen", l_fail), L("recv", l_fail), L("recvfrom", l_fail),
+@@ -2606,7 +2639,7 @@ static const struct { const char *name; void *fn; } table[] = {
      L("sigfillset", l_sigfillset), L("sigaddset", l_sigaddset), L("sigdelset", l_sigdelset),
      L("signal", l_signal), L("sigsuspend", l_sigsuspend), L("sigaltstack", l_zero),
      L("pthread_sigmask", l_pthread_sigmask), L("sigprocmask", l_sigprocmask), L("pthread_kill", l_pthread_kill), L("pthread_atfork", l_zero),

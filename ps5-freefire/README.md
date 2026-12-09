@@ -311,6 +311,21 @@ Agora o motor responde com a hierarquia real:
 
 O `getApplication()` devolve a mesma Application que o `initialize` recebeu (`java_layer.c`).
 
+Com isso o jogo passou da logo da Garena: o `initialize` responde 0 em cerca de 2 s, o Unity e a
+`libil2cpp` carregam e o primeiro quadro aparece em 8 s. Logo depois o jogo some sem relatório
+de crash. Nas duas execuções do log, o último passo foi a instalação de handlers para os sinais
+6, 11, 4, 5 e 7 em endereços ímpares dentro da página de stubs do motor, onde ficam as funções
+do sistema. Endereço ímpar nunca é código ARM64. Para descobrir quem faz isso e como o jogo
+termina, o motor agora:
+
+- escreve no `android.log` todo `_exit`, `exit`, `abort` e SIGKILL para si mesmo que o jogo
+  chamar, com quem chamou (biblioteca+offset). Antes, `_exit` encerrava o jogo calado;
+- trata o SIGKILL para si mesmo (`kill`, `raise`, `pthread_kill`) como num celular: o processo
+  acaba. Antes, o motor respondia "não suportado" e o jogo seguia;
+- registra cada handler de sinal com quem o instalou e avisa quando o endereço não é código ARM;
+- grava o relatório de crash também no `android.log`, e não só no `trace.txt`;
+- grava o log do Free Fire linha a linha, para que um fim repentino não perca as últimas linhas.
+
 Mais duas mudanças, para o motor agir como um celular e mostrar o que aconteceu:
 
 - `kill`/`tkill`/`tgkill` com SIGKILL para o próprio jogo e `exit_group` direto (`svc`) agora
