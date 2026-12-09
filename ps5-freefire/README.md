@@ -216,6 +216,19 @@ os dois arquivos: eles estão em outra pasta ou com outro nome. A pasta certa fi
 `android.log`, em `data/games/`. O nome dela termina em `.xapk`, mas é uma pasta, e dentro dela
 fica a pasta `apk` com o jogo extraído. Com o ANGLE ligado, aparece `gl: renderer ANGLE`.
 
+### Segundo teste: o ANGLE pegou, o jogo parou na logo
+
+Com o `settings.txt` na pasta certa, o log mostra `renderer ANGLE` e `touch map from touchmap.txt`,
+e o primeiro quadro sai em 6 s (a logo da Garena). Depois a Unity carrega a `libil2cpp.so`, que
+precisa da `libanort.so`. Essa biblioteca importa o `operator new` e o resto do runtime de C++ do
+`libstdc++.so` do sistema, que o Hydroid 1.0.0 não tem. O `new` devolve NULL, ela escreve no
+endereço 0 (`arm: BAD write at 0x1`, `libanort.so+0x120c88`), a `libil2cpp.so` não inicia
+(`Could not load symbol il2cpp_init`) e a tela fica na logo.
+
+A correção é o `hydroid/src/cxx_runtime.c`, que já está no patch. Ela precisa do motor
+compilado (`compilar.sh`, num PC): não dá para pôr por arquivo de configuração. Só faz o que o
+sistema do celular faria. Se o anticheat recusar o ambiente depois disso, o projeto para aí.
+
 ## Limites e riscos
 
 - **Anticheat:** eu não vou desligar, contornar nem enganar o anticheat do Free Fire. Se ele

@@ -1,4 +1,4 @@
-# Teclado e mouse USB para o Hydroid
+# Teclado e mouse USB (e o runtime de C++) para o Hydroid
 
 Modificação do [Hydroid](https://github.com/ZiZc3/Hydroid) (GPL-3.0) que põe o teclado e o mouse
 USB do PS5 nos jogos Unity, como os controles de jogo do BlueStacks: WASD no joystick da tela,
@@ -10,7 +10,8 @@ teclas dentro do jogo (F12). O uso está no [README do pacote](../README.md#tecl
 | `src/kbm_map.c`, `.h` | O mapeador: teclas e mouse viram dedos na tela. Não depende do PS5 |
 | `src/kbm_ps5.c`, `.h` | Lê o teclado (`libSceKeyboard`) e o mouse (`libSceMouse`), carregados ao abrir o jogo |
 | `src/kbm_unity.inc` | A ligação com o `unity_host.c`: toques, cursor, marcadores do editor, `kbmap.txt` |
-| `hydroid-teclado-mouse.patch` | As mudanças nos arquivos do Hydroid (15 linhas em 7 arquivos) |
+| `src/cxx_runtime.c`, `.h` | O runtime de C++ que todo Android traz no `libstdc++.so`: `operator new` e `delete`, as guardas de `static` e `__cxa_pure_virtual` |
+| `hydroid-teclado-mouse.patch` | As mudanças nos arquivos do Hydroid (20 linhas em 8 arquivos) |
 | `aplicar.sh` | Copia os arquivos novos e aplica o patch num checkout do Hydroid; depois roda os testes |
 | `tests/` e `Makefile` | Testes no PC: `make test`, ou `make test HYDROID=<pasta>` para incluir a ligação com a Unity |
 
@@ -19,8 +20,16 @@ O patch muda o Hydroid assim:
 - **`unity_host.c`:** mais `KBM_FINGERS` posições de toque e uma chamada por quadro.
 - **`mapper.h`, `gl_overlay.inc` e `vulkan_bridge.c`:** desenham os marcadores do editor.
 - **`app_main.c`:** expõe `droid_notify` para as mensagens na tela.
+- **`arm_imports.c`:** quando nada mais responde por um import, pergunta ao `cxx_runtime.c` antes
+  do stub que devolve 0. A `libanort.so` do Free Fire importa o `operator new` do sistema; com
+  o stub, o `new` dava NULL, a biblioteca escrevia no endereço 0, a `libil2cpp.so` não iniciava
+  e o jogo parava na logo. É só o que o sistema do celular faz: não responde nem esconde nada do
+  anticheat.
 - **`build-title.sh` e `make_app.py`:** compilam os arquivos novos e levam o `kbmap.txt` do jogo
   para o app.
+
+O `cxx_runtime.c` tem testes no PC: `new` e `delete` no `malloc` do jogo, falta de memória,
+guardas com 16 threads disputando o mesmo `static` e `settimeofday` negado como no Android.
 
 Feito sobre o Hydroid `b43e11d` (26/11/2026). Nada disto foi testado num PS5:
 

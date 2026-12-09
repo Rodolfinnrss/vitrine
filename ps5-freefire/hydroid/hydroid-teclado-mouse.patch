@@ -10,6 +10,36 @@ index 209d9ce..2b50678 100644
  
  // The log is written by its own thread: a game thread only copies its line into
  // memory (writing + flushing each line to disk and klog cost ~1 ms, every frame:
+diff --git a/src/arm_imports.c b/src/arm_imports.c
+index c0996a4..025c8b2 100644
+--- a/src/arm_imports.c
++++ b/src/arm_imports.c
+@@ -20,6 +20,7 @@
+ #include "android_shim.h"
+ #include "arm_cpu.h"
+ #include "arm_modules.h"
++#include "cxx_runtime.h" // operator new & co.: the system libstdc++.so of a phone
+ void thread_place_named(pthread_t t, const char *name); // thread_place.c
+ 
+ void *bionic_resolve(const char *name);
+@@ -1665,6 +1666,7 @@ int arm_imports_known(const char *in_path) {
+             if (strcmp(arm_table[i].name, name) == 0) p = arm_table[i].fn;
+         if (!p) p = linux_abi_resolve(name);
+         if (!p) p = droid_resolve(name);
++        if (!p) p = cxx_runtime_resolve(name, bionic_resolve);
+         if (!p && !strncmp(name, "vk", 2)) p = vk_bridge_dlsym(name);
+         if (p) {
+             fprintf(out, "%s\n", name);
+@@ -1702,6 +1704,9 @@ void *arm_import(const char *name, int is_data) {
+         if (strcmp(arm_table[i].name, name) == 0) p = arm_table[i].fn;
+     if (!p) p = linux_abi_resolve(name);
+     if (!p) p = droid_resolve(name);
++    // operator new / delete, static guards, __cxa_pure_virtual: what a phone's libstdc++.so has
++    // (cxx_runtime.c; Free Fire's libanort.so imports them). Last: a library's own come first.
++    if (!p && !is_data) p = cxx_runtime_resolve(name, bionic_resolve);
+     // data: as the loader says, and the media key names (untyped imports: they came out as functions)
+     if (is_data || !strncmp(name, "AMEDIAFORMAT_KEY_", 17)) return p;
+     if (p && !is_code(p)) {
 diff --git a/src/gl_overlay.inc b/src/gl_overlay.inc
 index aa2c6f0..c267630 100644
 --- a/src/gl_overlay.inc
@@ -103,7 +133,7 @@ index 8ab72af..184c089 100644
          uint32_t m = 0;
          const VkDeviceSize mk_at = (VkDeviceSize)(OVL_W * OVL_H + CURA_W * CURA_H) * 4;
 diff --git a/title/build-title.sh b/title/build-title.sh
-index 1772a88..e3096a8 100644
+index 1772a88..5c4d780 100644
 --- a/title/build-title.sh
 +++ b/title/build-title.sh
 @@ -59,7 +59,7 @@ cc "${cflags[@]}" -c "$repo/src/app_main.c" -o "$work/obj/app_main.o"
@@ -111,7 +141,7 @@ index 1772a88..e3096a8 100644
  vk_include=$vk/.deps/native/radv-release/include
  for f in android_shim wide32 ipa_install vfile imangi_xls texspy phone_gl https game_backup firebase_rc mediandk video_tex video_player gameactivity_host write_behind big_files thread_place libc_extra gtasa_host cocos_host mortar_host bionic_shim native_activity display opensl arm_imports linux_abi apk godot_host \
 -    arm_modules unity_host java_layer vulkan_bridge overlay_stats quick_menu ui_icons sensors dpad_grid keymap vk_ps5 overlay_art game_settings ui_gl ui_font ui_sound game_file net_shim libc_missing unity_patch apk_sign arm_trace; do
-+    arm_modules unity_host kbm_map kbm_ps5 java_layer vulkan_bridge overlay_stats quick_menu ui_icons sensors dpad_grid keymap vk_ps5 overlay_art game_settings ui_gl ui_font ui_sound game_file net_shim libc_missing unity_patch apk_sign arm_trace; do
++    arm_modules cxx_runtime unity_host kbm_map kbm_ps5 java_layer vulkan_bridge overlay_stats quick_menu ui_icons sensors dpad_grid keymap vk_ps5 overlay_art game_settings ui_gl ui_font ui_sound game_file net_shim libc_missing unity_patch apk_sign arm_trace; do
      cc "${cflags[@]}" -I"$zlib" -I"$vk_include" -I"$gl_sdk/include" -I"$repo/third_party/stb" -c "$repo/src/$f.c" -o "$work/obj/$f.o"
  done
  gl_inputs=()
