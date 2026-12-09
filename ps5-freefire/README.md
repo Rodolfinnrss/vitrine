@@ -262,6 +262,19 @@ O motor com a correção foi compilado em 09/12/2026 (veja Compilar). Quem já t
 troca só o `eboot.bin` e o `imports.txt` (`FreeFire-atualizacao-motor.zip`, com o passo a passo
 dentro). Os dois vão juntos porque o motor lê o `imports.txt` ao abrir.
 
+### Terceiro teste: o runtime de C++ funcionou, o anticheat segura o jogo
+
+Com o motor de 09/12/2026, a `libanort.so` inicia (`4 constructors ok=1`; antes ela falhava no
+`operator new`). Na sequência ela reescreve o próprio código (decifra a si mesma), faz uma syscall
+direta (`gettimeofday`) e a thread principal da Unity fica parada num `sem_wait` dentro dela
+(`libanort.so+0x29e74`), esperando algo que nunca chega. Nenhuma thread da `libanort` aparece no
+relatório de threads, e ela não pediu nada ao lado Java nem a uma API do Android que falte: não há
+o que completar no ambiente.
+
+Daqui para a frente, só entendendo o que o código decifrado do anticheat espera e fazendo ele
+passar, e isso é contornar o anticheat. Por isso o projeto para aqui para o Free Fire. O motor
+(teclado e mouse, runtime de C++) continua servindo para jogos sem anticheat.
+
 ## Limites e riscos
 
 - **Anticheat:** eu não vou desligar, contornar nem enganar o anticheat do Free Fire. Se ele
