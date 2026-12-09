@@ -20,9 +20,13 @@ dentro do jogo (veja [Teclado e mouse](#teclado-e-mouse)). Hoje o Hydroid só l�
 
 **Estado:**
 
-- O Free Fire **não está** na lista de jogos testados do Hydroid, e nada disto foi testado num
-  PS5. O motor do Free Fire (Unity IL2CPP, 64 bits) é um dos que o Hydroid suporta, mas o jogo
-  é online e depende do login da Garena, de muitas chamadas Java próprias e da rede.
+- No PS5, o Free Fire passa da logo da Garena e cai segundos depois. O próprio anticheat
+  estraga a memória do jogo de propósito (veja
+  [Quarto teste](#quarto-teste-o-crash-depois-da-logo-é-do-anticheat-de-propósito)). Como eu não
+  contorno o anticheat, o jogo não passa disso no Hydroid.
+- O Free Fire **não está** na lista de jogos testados do Hydroid. O motor do Free Fire (Unity
+  IL2CPP, 64 bits) é um dos que o Hydroid suporta, mas o jogo é online e depende do login da
+  Garena, de muitas chamadas Java próprias e da rede.
 - O teclado e o mouse foram testados no PC com teclas e mouse simulados (147 verificações).
   As bibliotecas de teclado e mouse do PS5 não puderam ser testadas: se não funcionarem, o jogo
   continua no DualSense.
@@ -354,6 +358,28 @@ Mais duas mudanças, para o motor agir como um celular e mostrar o que aconteceu
   Antes o motor ignorava o `kill`, e isso esconderia uma recusa do anticheat.
 - o `trace.txt` mostra o resultado de cada syscall direta (`rawsys N -> resultado`) e deixa de
   registrar as chamadas repetitivas (trava, memória, texto, hora) depois das primeiras 3000.
+
+### Quarto teste: o crash depois da logo é do anticheat, de propósito
+
+Com o motor de 09/12/2026, o jogo passou da logo da Garena, abriu a conexão com o servidor
+(`csoversea.stronghold.freefiremobile.com`) e caiu uns segundos depois, em dois lugares:
+
+- na thread da `libanort`, dentro do `malloc` do console, que achou na lista de blocos livres
+  um ponteiro com lixo (`0x638d4a6f…`, um endereço que nem existe no x86);
+- na thread da `libanogs`, que leu esse mesmo tipo de lixo de um objeto seu e tentou usá-lo.
+
+O código da `libanort.so` explica os dois. No começo, ela pede 64 blocos de memória (33 de 1 KB
+e 31 de 4 KB), libera todos e guarda os endereços antigos. Quando o anticheat decide derrubar o
+jogo, ela arma a armadilha dos handlers de sinal (a do terceiro teste) e escreve números
+pseudoaleatórios nesses endereços. Àquela altura, esses blocos já pertencem a outros objetos
+ou à própria lista de blocos livres do `malloc`, e o jogo cai depois, num lugar que parece não
+ter nada a ver. É um crash de propósito, feito para ser difícil de rastrear. Num celular, o
+efeito seria o mesmo. Quem chama essa rotina é o script do anticheat (`shell_cache/vm`).
+
+Não há o que consertar no motor: a memória está sendo estragada pelo próprio anticheat. Separar
+o heap do jogo do heap do motor só mudaria o lugar do crash. Impedir essa rotina, ou esconder
+do anticheat o que o levou a ela, seria contornar o anticheat, e isso eu não faço (veja
+Limites e riscos). Com o Hydroid, o Free Fire para aqui.
 
 ## Limites e riscos
 
