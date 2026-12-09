@@ -26,7 +26,17 @@ done
 python3 -c "import PIL, etcpak" 2>/dev/null || falta "Pillow e etcpak (pip install pillow etcpak)"
 [[ -x $vk/build/host/ps5-native-tool ]] || falta "PS5_Vulkan compilado em $vk (github.com/mihawk-99/PS5_Vulkan, como o README dele diz; ou PS5_VULKAN=...)"
 [[ -d ${PS5_PAYLOAD_SDK:-$vk/.deps/native/ps5-payload-sdk}/target ]] || falta "o payload SDK do PS5_Vulkan (tools/setup-native-dependencies.sh dentro dele)"
-[[ -d ${PS5_OPENGL_PREFIX:-$HOME/ps5/ps5-opengl-sdk/ps5-opengl-sdk-1.0.0/sdk}/include ]] || falta "o SDK ps5-opengl 1.0.0 (github.com/darkxex/ps5-opengl, release; ou PS5_OPENGL_PREFIX=.../sdk)"
+# o ps5-opengl: a 1.0.0 do BUILD.md, ou a 1.0.2 (a única release publicada hoje; foi com ela que
+# este motor foi compilado e testado em 09/12/2026)
+if [[ -z ${PS5_OPENGL_PREFIX:-} ]]; then
+    for v in 1.0.0 1.0.2; do
+        d=$HOME/ps5/ps5-opengl-sdk/ps5-opengl-sdk-$v/sdk
+        [[ -d $d/include ]] && { export PS5_OPENGL_PREFIX=$d; break; }
+    done
+fi
+[[ -d ${PS5_OPENGL_PREFIX:-/nada}/include ]] || falta "o SDK ps5-opengl (github.com/darkxex/ps5-opengl/releases/download/v1.0.2/ps5-opengl-sdk-1.0.2.tar.gz, extraído em ~/ps5/ps5-opengl-sdk; ou PS5_OPENGL_PREFIX=.../sdk)"
+# o ANGLE (GLES sobre Vulkan): o Free Fire só roda com ele (renderer=3 no settings.txt)
+[[ -f ${ANGLE_LIB:-$HOME/ps5/angle/out/ps5/libangle_ps5.a} ]] || falta "o ANGLE do PS5 (~/ps5/angle com gclient sync, gn gen out/ps5ref, depois python3 third_party/build-angle-ps5.py no Hydroid; veja o README)"
 [[ -x ${ANDROID_NDK:-$HOME/ps5/ps5droid/android-ndk-r27c}/toolchains/llvm/prebuilt/linux-x86_64/bin/clang ]] || falta "o Android NDK r27c (developer.android.com/ndk; ou ANDROID_NDK=...)"
 [[ -f ${FFMPEG_PREFIX:-$HOME/ps5/vlc-ps5/prefix-ps5}/lib/libavcodec.a ]] || falta "o FFmpeg compilado para o PS5 como bibliotecas estáticas (FFMPEG_PREFIX=... com lib/ e include/)"
 [[ -f ${DYNARMIC_SRC:-$HOME/ps5/ps5droid/third_party/dynarmic}/CMakeLists.txt ]] || falta "o código do dynarmic (git clone https://github.com/lioncash/dynarmic; ou DYNARMIC_SRC=...)"
