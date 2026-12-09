@@ -37,7 +37,7 @@ dentro do jogo (veja [Teclado e mouse](#teclado-e-mouse)). Hoje o Hydroid só l�
 | `criar_app.py` | Monta o app "Free Fire (Hydroid)" a partir de qualquer app do Hydroid (o compilado aqui ou um pronto) |
 | `analisar_log.py` | Lê o `android.log` e diz em que ponto o jogo parou e o que falta responder |
 | `hydroid/` | O teclado e o mouse para o Hydroid: código (`src/kbm_*`), patch, `aplicar.sh` e testes (GPL-3.0) |
-| `jogo/` | `game.json`, o layout de teclas `kbmap.txt` e a arte do app (`icon0.png`, `background.png`) |
+| `jogo/` | `game.json`, os layouts `touchmap.txt` (DualSense) e `kbmap.txt` (teclado e mouse) e a arte do app (`icon0.png`, `background.png`) |
 | `gerar_arte.py` | Gera a arte (original: uma chama, sem logo do jogo) |
 | `tests/` | Testes das ferramentas: `python3 -m unittest tests/test_ferramentas.py` |
 
@@ -74,6 +74,24 @@ python3 criar_app.py PPSA26371 --jogo FreeFire.xapk
 **Teste mais rápido, sem o script:** um app de um jogo só do Hydroid roda qualquer jogo que
 estiver sozinho na pasta `game` dele. Dá para jogar o `.xapk` do Free Fire na pasta `game` do
 app que você já tem e abrir. Ele só vai aparecer com o nome e o ícone do outro jogo.
+
+## Controle (DualSense)
+
+Funciona com o motor pronto do Hydroid, sem compilar nada. O layout vem em `jogo/touchmap.txt`
+e as posições são aproximadas:
+
+| Botão | Ação |
+|---|---|
+| Analógico esquerdo | andar |
+| Touchpad | é a tela do celular: deslize no lado direito para mirar |
+| R2 / L2 | atirar / luneta |
+| X / bolinha / L3 | pular / agachar / deitar |
+| Quadrado / triângulo | recarregar / pegar |
+| L1 / R1 | arma 1 / arma 2 |
+| Analógico direito | cursor nos menus (o clique do touchpad toca onde ele está) |
+
+Para ajustar no jogo: segure o clique do touchpad 1 s, leve o cursor até o botão do jogo e
+aperte o botão do controle. Segure o clique do touchpad de novo para salvar.
 
 ## Teclado e mouse
 

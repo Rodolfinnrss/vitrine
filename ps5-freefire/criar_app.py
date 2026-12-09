@@ -144,10 +144,12 @@ def main(argv=None):
     except ImportError:
         print("aviso: sem etcpak (pip install etcpak): o fundo da tela inicial fica o do app de origem")
 
-    # teclado e mouse (motor com o patch de hydroid/): o layout que o app traz
-    kbmap = os.path.join(aqui, "jogo", "kbmap.txt")
-    if os.path.isfile(kbmap):
-        shutil.copyfile(kbmap, os.path.join(saida, "kbmap.txt"))
+    # os layouts que o app traz: o do DualSense (todo motor do Hydroid lê) e o de teclado e
+    # mouse (só o motor com o patch de hydroid/)
+    for layout in ("touchmap.txt", "kbmap.txt"):
+        origem = os.path.join(aqui, "jogo", layout)
+        if os.path.isfile(origem):
+            shutil.copyfile(origem, os.path.join(saida, layout))
 
     if a.jogo:
         destino = os.path.join(saida, "game", os.path.basename(a.jogo))

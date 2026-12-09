@@ -1,0 +1,18 @@
+# Free Fire com o DualSense (posições aproximadas, em pontos de 1920x1080).
+# Para ajustar no jogo: segure o clique do touchpad 1 s, ponha o cursor no botão
+# do jogo e aperte o botão do controle; segure o clique do touchpad de novo para salvar.
+# analógico esquerdo: andar
+stick 300 800 130
+# R2 atirar, L2 luneta
+button 105 1640 700
+button 104 1770 560
+# X pular, bolinha agachar, L3 deitar
+button 96 1780 830
+button 97 1620 975
+button 106 1790 975
+# quadrado recarregar, triângulo pegar ou interagir
+button 99 1500 870
+button 100 1450 600
+# L1 arma 1, R1 arma 2
+button 102 870 990
+button 103 1050 990

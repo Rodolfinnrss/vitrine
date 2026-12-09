@@ -56,9 +56,11 @@ class CriarApp(unittest.TestCase):
             self.assertEqual(f.read(), b"\x7fELF motor")
         self.assertTrue(os.path.isfile(os.path.join(saida, "assets", "ui.bin")))
         # o que era do outro jogo ficou de fora
-        for nome in ("touchmap.txt", "android.log", "data", "game/GD.apk", "kbm_off.txt"):
+        for nome in ("android.log", "data", "game/GD.apk", "kbm_off.txt"):
             self.assertFalse(os.path.exists(os.path.join(saida, nome)), nome)
-        # o layout de teclado e mouse é o do Free Fire, não o do app de origem
+        # os layouts (DualSense, teclado e mouse) são os do Free Fire, não os do app de origem
+        with open(os.path.join(saida, "touchmap.txt"), encoding="utf-8") as f:
+            self.assertIn("stick 300 800 130", f.read())
         with open(os.path.join(saida, "kbmap.txt"), encoding="utf-8") as f:
             self.assertIn("joystick 300 800 130", f.read())
         self.assertEqual(os.listdir(os.path.join(saida, "game")), ["FreeFire.xapk"])
