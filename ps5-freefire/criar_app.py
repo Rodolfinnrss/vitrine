@@ -35,7 +35,7 @@ VARIANTES = {
 # o que é do jogo de origem, não do motor: fica de fora da cópia
 NAO_COPIAR = {"game", "games", "data", "android.log", "android-old.log", "trace.txt", ".uploaded",
               "game.apk", "game.xapk", "game.apks", "game.apkm", "touchmap.txt", "keyedit.txt",
-              "single_game.txt"}
+              "single_game.txt", "kbmap.txt", "kbm_off.txt"}
 EXTENSOES_JOGO = (".apk", ".xapk", ".apks", ".apkm")
 
 
@@ -143,6 +143,11 @@ def main(argv=None):
         dds_bc7(fundo, os.path.join(saida, "sce_sys", "pic1.dds"))
     except ImportError:
         print("aviso: sem etcpak (pip install etcpak): o fundo da tela inicial fica o do app de origem")
+
+    # teclado e mouse (motor com o patch de hydroid/): o layout que o app traz
+    kbmap = os.path.join(aqui, "jogo", "kbmap.txt")
+    if os.path.isfile(kbmap):
+        shutil.copyfile(kbmap, os.path.join(saida, "kbmap.txt"))
 
     if a.jogo:
         destino = os.path.join(saida, "game", os.path.basename(a.jogo))

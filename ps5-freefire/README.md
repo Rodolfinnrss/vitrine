@@ -14,27 +14,40 @@ ZiZc3, é código aberto (GPL-3.0) e roda como um app comum do PS5:
   homebrew do PS5 ([PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan)), e o ANGLE para
   OpenGL ES.
 
-**Estado:** o Free Fire **não está** na lista de jogos testados do Hydroid, e eu não testei
-nada disto num PS5. O motor do Free Fire (Unity IL2CPP, 64 bits) é um dos que o Hydroid
-suporta, mas o Free Fire é online e depende do login da Garena, de muitas chamadas Java
-próprias e da rede. Este pacote serve para dar o primeiro passo e descobrir até onde ele chega.
+Este pacote acrescenta ao Hydroid o que faltava para jogar como no BlueStacks: **teclado e
+mouse USB** no PS5, com WASD no joystick, mira com o mouse, tiro no clique e um editor de teclas
+dentro do jogo (veja [Teclado e mouse](#teclado-e-mouse)). Hoje o Hydroid só lê o DualSense.
+
+**Estado:**
+
+- O Free Fire **não está** na lista de jogos testados do Hydroid, e nada disto foi testado num
+  PS5. O motor do Free Fire (Unity IL2CPP, 64 bits) é um dos que o Hydroid suporta, mas o jogo
+  é online e depende do login da Garena, de muitas chamadas Java próprias e da rede.
+- O teclado e o mouse foram testados no PC com teclas e mouse simulados (147 verificações).
+  As bibliotecas de teclado e mouse do PS5 não puderam ser testadas: se não funcionarem, o jogo
+  continua no DualSense.
+- O motor com o teclado e o mouse precisa ser **compilado no seu PC** (veja
+  [Compilar](#compilar)): aqui a instalação do SDK do PS5 foi bloqueada.
 
 ## O que tem aqui
 
 | Arquivo | Para quê |
 |---|---|
-| `criar_app.py` | Monta o app "Free Fire (Hydroid)" a partir de qualquer app pronto do Hydroid, sem compilar nada |
+| `compilar.sh` | No seu PC: baixa o Hydroid, põe o teclado e o mouse, compila o motor e monta o app |
+| `criar_app.py` | Monta o app "Free Fire (Hydroid)" a partir de qualquer app do Hydroid (o compilado aqui ou um pronto) |
 | `analisar_log.py` | Lê o `android.log` e diz em que ponto o jogo parou e o que falta responder |
-| `jogo/` | `game.json` (pacote, título, ID) e a arte do app (`icon0.png`, `background.png`) |
+| `hydroid/` | O teclado e o mouse para o Hydroid: código (`src/kbm_*`), patch, `aplicar.sh` e testes (GPL-3.0) |
+| `jogo/` | `game.json`, o layout de teclas `kbmap.txt` e a arte do app (`icon0.png`, `background.png`) |
 | `gerar_arte.py` | Gera a arte (original: uma chama, sem logo do jogo) |
-| `tests/` | Testes das duas ferramentas: `python3 -m unittest tests/test_ferramentas.py` |
+| `tests/` | Testes das ferramentas: `python3 -m unittest tests/test_ferramentas.py` |
 
 ## Do que você precisa
 
 - **PS5 desbloqueado** num firmware que o Hydroid suporte (as notícias falam em 13.60 ou
   anterior), com carregador de homebrew (`/data/homebrew`) e FTP.
-- **Um app do Hydroid**, baixado da página de
-  [Releases](https://github.com/ZiZc3/Hydroid/releases). Qualquer um serve (por exemplo,
+- **O motor do Hydroid:** compilado com o teclado e o mouse (veja [Compilar](#compilar)) ou,
+  só com o DualSense, qualquer app da página de
+  [Releases](https://github.com/ZiZc3/Hydroid/releases) (por exemplo,
   `PPSA26371 - Geometry Dash Lite.zip`): todos trazem o motor completo.
 - **O Free Fire na versão arm64**: `.xapk`, `.apkm` ou `.apks` que inclua `arm64-v8a`. Se a
   loja oferecer as duas versões, pegue a arm64; a de 32 bits não roda. Comece pelo Free Fire
@@ -45,8 +58,10 @@ próprias e da rede. Este pacote serve para dar o primeiro passo e descobrir at�
 ## Instalar
 
 ```bash
-# 1. descompacte o app do Hydroid que você baixou (ex.: aparece a pasta PPSA26371)
-# 2. monte o app do Free Fire, já com o jogo dentro
+# com teclado e mouse: compila e monta de uma vez (veja Compilar)
+bash compilar.sh FreeFire.xapk
+
+# só com o DualSense, a partir de um app pronto do Hydroid (ex.: a pasta PPSA26371 descompactada)
 python3 criar_app.py PPSA26371 --jogo FreeFire.xapk
 #    (Free Fire MAX: acrescente --max; o app vira PPSA26391)
 ```
@@ -59,6 +74,83 @@ python3 criar_app.py PPSA26371 --jogo FreeFire.xapk
 **Teste mais rápido, sem o script:** um app de um jogo só do Hydroid roda qualquer jogo que
 estiver sozinho na pasta `game` dele. Dá para jogar o `.xapk` do Free Fire na pasta `game` do
 app que você já tem e abrir. Ele só vai aparecer com o nome e o ícone do outro jogo.
+
+## Teclado e mouse
+
+Ligue um teclado e um mouse USB no PS5 antes de abrir o jogo. O layout que vem no app
+(`jogo/kbmap.txt`) segue o do BlueStacks para o Free Fire:
+
+| Tecla | No jogo |
+|---|---|
+| W A S D | andar (joystick da esquerda); Ctrl esquerdo segurado anda devagar |
+| F1 | liga e desliga a **mira**: o mouse vira a câmera e o cursor some |
+| Alt esquerdo (segurado) | mostra o cursor durante a mira, para clicar em algo |
+| Clique esquerdo | atirar (na mira); fora da mira, toca onde está o cursor (segurado, arrasta) |
+| Clique direito | mira da arma (scope) |
+| Roda do mouse | rola listas, fora da mira |
+| Espaço | pular |
+| C / Z | agachar / deitar |
+| R | recarregar |
+| 1 / 2 | trocar de arma |
+| G | granada |
+| 4 | kit médico |
+| F | pegar item |
+| M | mapa |
+| Tab | mochila |
+| Esc | voltar (o "Back" do Android) |
+| **F12** | **editor de teclas** |
+
+**As posições vêm aproximadas.** O HUD do Free Fire muda com a versão e com o layout que você
+escolheu nele. Na primeira partida, ajuste com o editor:
+
+1. Aperte **F12**. O jogo para de receber toques e aparecem quadrados coloridos: azul para
+   teclas, amarelo para toques curtos, rosa para o mouse, laranja para o joystick e verde para a
+   área de mira.
+2. **Arraste** cada quadrado com o mouse até o botão certo do jogo.
+3. Para pôr uma tecla num botão novo, ponha o cursor em cima do botão e **aperte a tecla**. Com
+   o cursor sobre um quadrado, a tecla apertada passa a ser a dele.
+4. Uma tecla de andar (W A S D) muda o joystick de lugar e F1 muda o centro da área de mira. A
+   roda do mouse sobre o joystick muda o alcance; sobre a área de mira, a sensibilidade.
+5. **Delete** apaga o quadrado sob o cursor.
+6. **F12** salva e volta ao jogo; **Esc** sai sem salvar.
+
+O layout salvo fica em `kbmap.txt` na pasta do jogo (`/data/homebrew/PPSA26390/data/games/<jogo>/`) e é
+lido nas próximas aberturas.
+
+O arquivo também pode ser editado à mão. Cada linha é uma regra, em pontos de 1920x1080:
+
+```text
+joystick 300 800 130 keys W A S D walk LCTRL 0.50   # centro, alcance, teclas, andar devagar
+look 1180 420 900 520 sens 0.80                     # área de mira: centro, tamanho, sensibilidade
+aim F1 / cursor LALT / edit F12 / start cursor      # teclas dos modos, modo ao abrir
+key MOUSE_LEFT 1640 700                             # segura o dedo enquanto a tecla está apertada
+tap C 1620 975                                      # um toque curto a cada aperto
+```
+
+Os nomes de tecla são letras, números, `F1` a `F24`, `SPACE`, `ENTER`, `TAB`, `LCTRL`,
+`LSHIFT`, `LALT`, `UP`, `KP0` a `KP9`, `MOUSE_LEFT`, `MOUSE_RIGHT`, `MOUSE_MIDDLE`, `MOUSE_X1`,
+`MOUSE_X2`, `WHEEL_UP` e `WHEEL_DOWN`. Qualquer tecla também pode ser escrita pelo código USB
+dela (ex.: `0x87`).
+
+Sem `kbmap.txt` (em outros jogos Unity), o mouse continua funcionando como um dedo: cursor,
+clique e rolagem. Se as bibliotecas de teclado e mouse derem problema no seu console, um
+arquivo vazio `kbm_off.txt` na pasta do app desliga tudo isso.
+
+## Compilar
+
+O motor com teclado e mouse é o Hydroid com o patch da pasta `hydroid/`. No seu PC (Ubuntu
+24.04 ou WSL2 no Windows):
+
+1. Instale as dependências do [BUILD.md](https://github.com/ZiZc3/Hydroid/blob/main/BUILD.md)
+   do Hydroid: PS5_Vulkan com o payload SDK, o SDK ps5-opengl 1.0.0, o Android NDK r27c, o FFmpeg
+   do PS5, dynarmic e astc-encoder. `bash compilar.sh` diz o que falta antes de começar.
+2. Rode `bash compilar.sh FreeFire.xapk`. Ele faz o resto:
+   - baixa o Hydroid na versão testada (`b43e11d`);
+   - aplica o teclado e o mouse e roda os testes;
+   - compila o motor (`dist/PPSA00000/eboot.bin`, assinado a partir do `eboot.elf`);
+   - monta `dist/PPSA26390`.
+
+Para aplicar só o patch num Hydroid que você já tem: `bash hydroid/aplicar.sh <pasta do Hydroid>`.
 
 ## Ler o log e me mandar
 
@@ -86,11 +178,8 @@ linha, `JavaMap` e `NetSpy` num arquivo `tools.txt` na pasta do jogo dentro de
 respostas Java em `src/java_layer.c`, as funções C em `src/arm_imports.c` e os ajustes só
 para o Free Fire, nas listas por pacote que o Hydroid usa. Isso vira um patch para o Hydroid.
 
-O primeiro teste não precisa compilar nada. Para aplicar um patch, alguém precisa compilar o
-motor do Hydroid: o [BUILD.md](https://github.com/ZiZc3/Hydroid/blob/main/BUILD.md) dele pede
-Ubuntu 24.04 ou WSL2, o PS5_Vulkan, o NDK e o FFmpeg do PS5. Na sessão onde eu trabalho a
-instalação do SDK do PS5 foi bloqueada, então essa compilação teria de ser no seu PC, ou o
-patch pode ir para o autor do Hydroid.
+Esses ajustes entram no mesmo patch da pasta `hydroid/` e são compilados como em
+[Compilar](#compilar).
 
 ## Limites e riscos
 
@@ -105,6 +194,6 @@ patch pode ir para o autor do Hydroid.
 
 ## Licença
 
-Os arquivos desta pasta são MIT, como o resto do repositório. O app gerado contém o motor
-do Hydroid, que é GPL-3.0. A arte em `jogo/` é original. Nenhum arquivo do jogo vem junto:
-use a sua cópia.
+Os arquivos desta pasta são MIT, como o resto do repositório, menos a pasta `hydroid/`, que é
+GPL-3.0-or-later por ser uma modificação do Hydroid (GPL-3.0). O app gerado contém o motor do
+Hydroid. A arte em `jogo/` é original. Nenhum arquivo do jogo vem junto: use a sua cópia.

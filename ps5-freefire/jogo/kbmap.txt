@@ -1,0 +1,30 @@
+# Free Fire: teclado e mouse no estilo do BlueStacks (Hydroid + kbm_unity.inc).
+# Posições em pontos de 1920x1080. São APROXIMADAS: o layout do jogo muda com a versão e
+# com o HUD que você escolheu. Na primeira partida aperte F12, arraste cada quadrado com o
+# mouse até o botão certo do jogo e aperte F12 de novo para salvar.
+#
+# F1 liga e desliga a mira com o mouse. Alt esquerdo segurado mostra o cursor durante a mira.
+
+# andar: WASD no joystick da esquerda; Ctrl esquerdo segurado anda devagar
+joystick 300 800 130 keys W A S D walk LCTRL 0.50
+# mira: o mouse arrasta um dedo nesta área (o lado direito, longe dos botões)
+look 1180 420 900 520 sens 0.80
+aim F1
+cursor LALT
+edit F12
+start cursor
+cursorspeed 1.00
+
+key MOUSE_LEFT 1640 700
+key MOUSE_RIGHT 1770 560
+key SPACE 1780 830
+tap C 1620 975
+tap Z 1790 975
+tap R 1500 870
+tap 1 870 990
+tap 2 1050 990
+tap G 1215 990
+tap 4 1370 990
+tap F 1450 600
+tap M 1790 140
+tap TAB 1850 380

@@ -1,0 +1,131 @@
+diff --git a/src/app_main.c b/src/app_main.c
+index 209d9ce..2b50678 100644
+--- a/src/app_main.c
++++ b/src/app_main.c
+@@ -86,6 +86,7 @@ static void notify(const char *msg) {
+     strncpy(n.message, msg, sizeof(n.message) - 1);
+     sceKernelSendNotificationRequest(0, &n, sizeof(n), 0);
+ }
++void droid_notify(const char *msg) { notify(msg); } // kbm_unity.inc: the keyboard editor's lines
+ 
+ // The log is written by its own thread: a game thread only copies its line into
+ // memory (writing + flushing each line to disk and klog cost ~1 ms, every frame:
+diff --git a/src/gl_overlay.inc b/src/gl_overlay.inc
+index aa2c6f0..c267630 100644
+--- a/src/gl_overlay.inc
++++ b/src/gl_overlay.inc
+@@ -246,7 +246,7 @@ static void OVL_NAME(draw_fps_overlay)(void) {
+     OVL_NAME(shot_box)();
+     overlay_stats_tick(); // (every swap: the frame times)
+     const int shown = app_settings.stats; // Settings > Performance > Stats overlay: Off / FPS / Full
+-    if (!shown && !droid_cursor_shown && !droid_mapper_on) return;
++    if (!shown && !droid_cursor_shown && !droid_mapper_on && !droid_kbm_editing) return;
+ 
+     // keep the game's GL state
+     GLint fb = 0, box[4];
+@@ -260,7 +260,7 @@ static void OVL_NAME(draw_fps_overlay)(void) {
+     glEnable(GL_SCISSOR_TEST);
+     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+ 
+-    if (droid_mapper_on) // the mapper's markers: squares with a black border
++    if (droid_mapper_on || droid_kbm_editing) // the mappers' markers: squares with a black border
+         for (int k = 0; k < droid_marker_count && k < DROID_MARKERS; k++) {
+             const droid_marker *d = &droid_markers[k];
+             int side = d->size + 6;
+diff --git a/src/mapper.h b/src/mapper.h
+index 890a7f9..a272e97 100644
+--- a/src/mapper.h
++++ b/src/mapper.h
+@@ -14,5 +14,6 @@ typedef struct {
+ extern droid_marker droid_markers[DROID_MARKERS];
+ extern volatile int droid_marker_count;
+ extern volatile int droid_mapper_on; // the mapper is open: markers shown
++extern volatile int droid_kbm_editing; // the keyboard's editor (kbm_unity.inc) is open: its markers shown
+ 
+ #endif
+diff --git a/src/unity_host.c b/src/unity_host.c
+index 159ed67..d67cdb3 100644
+--- a/src/unity_host.c
++++ b/src/unity_host.c
+@@ -19,6 +19,7 @@
+ #include "mapper.h"
+ #include "android_shim.h"
+ #include "keymap.h"
++#include "kbm_map.h"
+ #include "arm_cpu.h"
+ #include "arm_modules.h"
+ #include "java_layer.h"
+@@ -120,7 +121,7 @@ static void load_touch_map(void) {
+ }
+ 
+ // Touch pointers: slot 0-1 touchpad fingers, 2 the stick, 3.. the buttons.
+-#define SLOTS 22 // (21: the right stick's joystick, keymap.c)
++#define SLOTS (22 + KBM_FINGERS) // (21: the right stick's joystick, keymap.c; 22..: the USB keyboard and mouse's, kbm_unity.inc)
+ // Each finger's pointer id as a phone gives it: the lowest one free when it goes down (the first
+ // finger on the screen 0), not its slot (the cursor was 8: Dragon Ball Legends' menus only took
+ // finger 0 and ignored every tap on the console; the PC's mouse is slot 0)
+@@ -315,6 +316,8 @@ static void cursor_press(int down) {
+     touch(CURSOR_SLOT, down, droid_cursor_x, droid_cursor_y);
+ }
+ 
++#include "kbm_unity.inc" // the USB keyboard and mouse, as BlueStacks' game controls
++
+ // The D-pad on the on-screen joystick, as a thumb does it: down at the centre in one
+ // frame, then out to the edge over the next ones (a floating joystick places itself
+ // where the touch first lands, so a down and an edge at once only moved it).
+@@ -355,6 +358,7 @@ static void dpad_tick(void) {
+ static void touches_release(void) {
+     for (int i = 0; i < SLOTS; i++)
+         if (slot[i].down) touch(i, 0, slot[i].x, slot[i].y);
++    kbm_unity_forget(); // (its fingers too)
+     cursor_pressing = 0;
+     dpad_x = dpad_y = lstick_x = lstick_y = 0;
+ }
+@@ -1008,6 +1012,7 @@ static void *unity_main(void *arg) {
+         swipe_tick();
+         dpad_tick();
+         keymap_tick(unity_km_finger); // (the right stick's joystick)
++        kbm_unity_tick();             // the USB keyboard and mouse (kbm_unity.inc)
+         unity_fps_target(frame);
+         unity_hide_objects(frame);
+         if (frame >= 1 && frame % 600 == 1) unity_stack_traces_off(); // again later: a game may set its own
+diff --git a/src/vulkan_bridge.c b/src/vulkan_bridge.c
+index 8ab72af..184c089 100644
+--- a/src/vulkan_bridge.c
++++ b/src/vulkan_bridge.c
+@@ -505,7 +505,7 @@ static void draw_overlay(scaled_chain *c, uint32_t i, VkCommandBuffer cb) {
+     }
+     // the mapper's markers: squares with a black border, copied before the rest (the
+     // cursor goes over them: a second copy, copies in one call mustn't overlap)
+-    if (droid_mapper_on) {
++    if (droid_mapper_on || droid_kbm_editing) {
+         VkBufferImageCopy mk[DROID_MARKERS];
+         uint32_t m = 0;
+         const VkDeviceSize mk_at = (VkDeviceSize)(OVL_W * OVL_H + CURA_W * CURA_H) * 4;
+diff --git a/title/build-title.sh b/title/build-title.sh
+index 1772a88..e3096a8 100644
+--- a/title/build-title.sh
++++ b/title/build-title.sh
+@@ -59,7 +59,7 @@ cc "${cflags[@]}" -c "$repo/src/app_main.c" -o "$work/obj/app_main.o"
+ cc "${cflags[@]}" -c "$repo/src/soloader.c" -o "$work/obj/soloader.o"
+ vk_include=$vk/.deps/native/radv-release/include
+ for f in android_shim wide32 ipa_install vfile imangi_xls texspy phone_gl https game_backup firebase_rc mediandk video_tex video_player gameactivity_host write_behind big_files thread_place libc_extra gtasa_host cocos_host mortar_host bionic_shim native_activity display opensl arm_imports linux_abi apk godot_host \
+-    arm_modules unity_host java_layer vulkan_bridge overlay_stats quick_menu ui_icons sensors dpad_grid keymap vk_ps5 overlay_art game_settings ui_gl ui_font ui_sound game_file net_shim libc_missing unity_patch apk_sign arm_trace; do
++    arm_modules unity_host kbm_map kbm_ps5 java_layer vulkan_bridge overlay_stats quick_menu ui_icons sensors dpad_grid keymap vk_ps5 overlay_art game_settings ui_gl ui_font ui_sound game_file net_shim libc_missing unity_patch apk_sign arm_trace; do
+     cc "${cflags[@]}" -I"$zlib" -I"$vk_include" -I"$gl_sdk/include" -I"$repo/third_party/stb" -c "$repo/src/$f.c" -o "$work/obj/$f.o"
+ done
+ gl_inputs=()
+diff --git a/tools/make_app.py b/tools/make_app.py
+index 53823df..bb72567 100644
+--- a/tools/make_app.py
++++ b/tools/make_app.py
+@@ -82,6 +82,9 @@ def main():
+     keymap = os.path.join(a.game, "touchmap.txt")
+     if os.path.isfile(keymap):  # its button layout (the engine reads /app0/touchmap.txt)
+         shutil.copy(keymap, os.path.join(out, "touchmap.txt"))
++    kbmap = os.path.join(a.game, "kbmap.txt")
++    if os.path.isfile(kbmap):  # its keyboard and mouse layout (kbm_unity.inc reads /app0/kbmap.txt)
++        shutil.copy(kbmap, os.path.join(out, "kbmap.txt"))
+     print(f"{out}: {g['name']} ({g['titleId']}, {g['package']})")
+ 
+ 
