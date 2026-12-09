@@ -262,27 +262,49 @@ O motor com a correção foi compilado em 09/12/2026 (veja Compilar). Quem já t
 troca só o `eboot.bin` e o `imports.txt` (`FreeFire-atualizacao-motor.zip`, com o passo a passo
 dentro). Os dois vão juntos porque o motor lê o `imports.txt` ao abrir.
 
-### Terceiro teste: o runtime de C++ funcionou, o anticheat segura o jogo
+### Terceiro teste: o runtime de C++ funcionou, a `libanort` para num semáforo
 
 Com o motor de 09/12/2026, a `libanort.so` inicia (`4 constructors ok=1`; antes ela falhava no
-`operator new`). Na sequência ela reescreve o próprio código (decifra a si mesma), faz uma syscall
-direta (`gettimeofday`) e a thread principal da Unity fica parada num `sem_wait` dentro dela
-(`libanort.so+0x29e74`), esperando algo que nunca chega. Nenhuma thread da `libanort` aparece no
-relatório de threads, e ela não pediu nada ao lado Java nem a uma API do Android que falte: não há
-o que completar no ambiente.
+`operator new`). Quando a Unity carrega a `libil2cpp`, o código de início da `libil2cpp` chama a
+`libanort`, e a thread principal da Unity fica parada num `sem_wait` dentro dela
+(`libanort.so+0x29e74`).
 
-Daqui para a frente, só entendendo o que o código decifrado do anticheat espera e fazendo ele
-passar, e isso é contornar o anticheat. Por isso o projeto para aqui para o Free Fire. O motor
-(teclado e mouse, runtime de C++) continua servindo para jogos sem anticheat.
+Eu concluí primeiro que era o anticheat segurando o jogo, e estava errado. O `trace.txt` do
+diagnóstico (versão 2) mostrou que a `libanort` cria um objeto com três semáforos e espera no
+primeiro sem ter criado thread nenhuma. Quem libera esse semáforo é o estado que a
+`libanort` monta na inicialização dela pelo Java, e essa inicialização o motor não fazia.
 
-Próximo passo: o `FreeFire-diagnostico.zip` traz o motor com o `trace_libs.txt` (`libanort.so`).
-A primeira versão também tinha `anon`, que pegava o teste de velocidade do próprio motor
-(`arm_bench_calls`, 202 mil chamadas, cada uma gravada no disco na hora) e deixava a tela vazia
-por minutos. Na versão 2 o teste do motor fica de fora do `anon` e o `trace.txt` é gravado em
-blocos de 256 KB. Com ele, o `trace.txt` mostra cada chamada da `libanort` ao sistema e o que ela
-recebeu de volta. Se alguma função padrão do Android estiver respondendo diferente de um
-celular (criar thread, `dlopen`, semáforo, syscall), ela aparece ali e dá para consertar no
-motor. Se o registro mostrar o anticheat recusando o ambiente, aí é o fim da linha.
+### A causa: a classe Application do jogo nunca rodava
+
+O `classes.dex` do Free Fire 1.132.1 mostra a ordem num celular:
+
+- o manifesto declara `<application android:name="com.dts.freefireth.FFApplication">`, e a
+  `FFApplication` herda de `com.ano.gshell.AnoApplication` (o "game shell" do ACE);
+- `AnoApplication.<clinit>` faz `System.loadLibrary("anort")`: a `libanort` carrega e o
+  `JNI_OnLoad` dela registra os nativos (`initialize`, `ioctl`, `handleLoad`...);
+- `AnoApplication.attachBaseContext` chama `initialize(packageName, getFilesDir().getAbsolutePath(),
+  nativeLibraryDir, sourceDir, splitSourceDirs)`; se der diferente de 0, o Java lança
+  `"initialize failed."` e ele mesmo captura;
+- só depois a Activity abre e o Unity carrega `libmain`, `libunity` e `libil2cpp`.
+
+O Hydroid não roda o Java do jogo, então pulava a classe Application inteira. O motor novo
+(`FreeFire-motor-novo.zip`) faz isto antes do Unity:
+
+- lê o `android:name` do `<application>` no manifesto;
+- sobe a hierarquia de classes no `classes*.dex` (`game_file.c`: `axml_tag_attr`, `dex_superclass`);
+- se encontrar `com.ano.gshell.AnoApplication`, carrega a `libanort`, roda o `JNI_OnLoad` e chama
+  o `initialize` registrado com os caminhos do jogo (`unity_host.c`: `ano_application`).
+
+O log mostra tudo nas linhas `ano:`. Se o `initialize` passar de 15 s, o log também ganha um
+relatório das threads.
+
+Mais duas mudanças, para o motor agir como um celular e mostrar o que aconteceu:
+
+- `kill`/`tkill`/`tgkill` com SIGKILL para o próprio jogo e `exit_group` direto (`svc`) agora
+  encerram o jogo e escrevem a linha `arm: the game ended itself` / `the game exited` no log.
+  Antes o motor ignorava o `kill`, e isso esconderia uma recusa do anticheat.
+- o `trace.txt` mostra o resultado de cada syscall direta (`rawsys N -> resultado`) e deixa de
+  registrar as chamadas repetitivas (trava, memória, texto, hora) depois das primeiras 3000.
 
 ## Limites e riscos
 

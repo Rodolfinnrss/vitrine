@@ -11,10 +11,10 @@ teclas dentro do jogo (F12). O uso está no [README do pacote](../README.md#tecl
 | `src/kbm_ps5.c`, `.h` | Lê o teclado (`libSceKeyboard`) e o mouse (`libSceMouse`), carregados ao abrir o jogo |
 | `src/kbm_unity.inc` | A ligação com o `unity_host.c`: toques, cursor, marcadores do editor, `kbmap.txt` |
 | `src/cxx_runtime.c`, `.h` | O runtime de C++ que todo Android traz no `libstdc++.so`: `operator new` e `delete`, as guardas de `static` e `__cxa_pure_virtual` |
-| `hydroid-teclado-mouse.patch` | As mudanças nos arquivos do Hydroid (10 arquivos): também o `pthread_attr_getstacksize` (`linux_abi.c`) e o `trace_libs.txt` (`arm_cpu.cpp`): com o nome de uma biblioteca por linha (ou `anon`, o código fora delas) na pasta do app, as chamadas dela ao sistema vão para o `trace.txt` com o resultado de cada uma, desde o primeiro construtor |
+| `hydroid-teclado-mouse.patch` | As mudanças nos arquivos do Hydroid (14 arquivos): também a classe Application do jogo antes do Unity, quando ela herda do game shell do ACE (`com.ano.gshell.AnoApplication`, a do Free Fire): `System.loadLibrary("anort")`, o `JNI_OnLoad` e o `initialize(...)` como o Android faz (`unity_host.c`, leitura do manifesto e do `classes.dex` em `game_file.c`); o `kill` com SIGKILL e o `exit_group` diretos encerrando o jogo como num celular, com uma linha no log; também o `pthread_attr_getstacksize` (`linux_abi.c`) e o `trace_libs.txt` (`arm_cpu.cpp`): com o nome de uma biblioteca por linha (ou `anon`, o código fora delas) na pasta do app, as chamadas dela ao sistema vão para o `trace.txt` com o resultado de cada uma, desde o primeiro construtor |
 | `isolate-radv.py` | O `title/isolate-radv.py` que o `build-title.sh` chama e o Hydroid publicado não traz: os nomes do Mesa do RADV ficam privados para ele linkar ao lado do Mesa do ps5-opengl |
 | `aplicar.sh` | Copia os arquivos novos e aplica o patch num checkout do Hydroid; acerta o que falta para compilar (o `isolate-radv.py`, o `droid_log` no dynarmic, o ANGLE sem o mock ICD e o abseil sem `syscall`); depois roda os testes |
-| `tests/` e `Makefile` | Testes no PC: `make test`, ou `make test HYDROID=<pasta>` para incluir a ligação com a Unity |
+| `tests/` e `Makefile` | Testes no PC: `make test`, ou `make test HYDROID=<pasta>` para incluir a ligação com a Unity e a leitura da classe Application (manifesto e DEX montados no teste) |
 
 O patch muda o Hydroid assim:
 

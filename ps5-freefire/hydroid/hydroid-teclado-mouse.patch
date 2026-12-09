@@ -1,5 +1,5 @@
 diff --git a/src/app_main.c b/src/app_main.c
-index 209d9ce..2b50678 100644
+index 209d9ce..54fff68 100644
 --- a/src/app_main.c
 +++ b/src/app_main.c
 @@ -86,6 +86,7 @@ static void notify(const char *msg) {
@@ -10,16 +10,85 @@ index 209d9ce..2b50678 100644
  
  // The log is written by its own thread: a game thread only copies its line into
  // memory (writing + flushing each line to disk and klog cost ~1 ms, every frame:
+@@ -906,6 +907,41 @@ static void count_entry(const char *name, void *ctx) {
+     (*(int *)ctx)++;
+ }
+ 
++// Does the game's class <cls> ("com.x.Y") have <want> ("Lcom/a/B;") among its parents? Its
++// classes*.dex, parent after parent (the Application class the manifest names)
++static int app_extends(const char *cls, const char *want) {
++    int game_dex_superclass(const char *cls, char *out, size_t n);
++    char at[256], up[256];
++    snprintf(at, sizeof(at), "L%s;", cls);
++    for (char *p = at; *p; p++)
++        if (*p == '.') *p = '/';
++    for (int depth = 0; depth < 12; depth++) {
++        if (!strcmp(at, want)) return 1;
++        if (!game_dex_superclass(at, up, sizeof(up)) || !up[0]) return 0; // a framework class: done
++        snprintf(at, sizeof(at), "%s", up);
++    }
++    return 0;
++}
++// a class's parent from the APK's classes.dex, classes2.dex, ... (each read once, then kept)
++int game_dex_superclass(const char *cls, char *out, size_t n) {
++    static unsigned char *dex[16];
++    static size_t dex_len[16];
++    static int loaded;
++    if (!loaded) {
++        loaded = 1;
++        for (int i = 0; i < 16; i++) {
++            char name[32];
++            if (i == 0) snprintf(name, sizeof(name), "classes.dex");
++            else snprintf(name, sizeof(name), "classes%d.dex", i + 1);
++            dex[i] = apk_load(name, &dex_len[i]);
++            if (!dex[i]) break;
++        }
++    }
++    for (int i = 0; i < 16 && dex[i]; i++)
++        if (dex_superclass(dex[i], dex_len[i], cls, out, n)) return 1;
++    return 0;
++}
++
+ static int has_entry(const char *name) {
+     int n = 0;
+     apk_each(name, count_entry, &n);
+@@ -1333,6 +1369,25 @@ static void run_apk(const char *file) {
+         pad_touch_events = 1;
+         void arm_warm_start(void); // arm_cpu.cpp: WarmStart (its threads wait for Unity's libraries)
+         arm_warm_start();
++        // The game's own Application class (the manifest's <application android:name>): Android
++        // runs it before any Activity. Tencent ACE's game shell (com.ano.gshell.AnoApplication, Free
++        // Fire's FFApplication extends it) loads libanort.so there and initializes it
++        {
++            void unity_set_application(const char *cls, int ano_shell); // unity_host.c
++            char app[200] = "";
++            size_t mn = 0;
++            unsigned char *m = apk_load("AndroidManifest.xml", &mn);
++            if (m) axml_tag_attr(m, mn, "application", "name", app, sizeof(app));
++            free(m);
++            if (app[0] == '.') { // ".FFApplication": in the package
++                char full[200];
++                snprintf(full, sizeof(full), "%s%s", package, app);
++                snprintf(app, sizeof(app), "%s", full);
++            }
++            const int ano = app[0] && app_extends(app, "Lcom/ano/gshell/AnoApplication;");
++            if (app[0]) say(0, "apk: Application %s%s", app, ano ? " (Tencent ACE's game shell: com.ano.gshell.AnoApplication)" : "");
++            unity_set_application(app, ano);
++        }
+         int rc = unity_run(apk_libs, pad_poll);
+         say(1, "Android: Unity stopped (%d)", rc);
+         halt();
 diff --git a/src/arm_cpu.cpp b/src/arm_cpu.cpp
-index a39b5b0..5bc877a 100644
+index a39b5b0..9ebc126 100644
 --- a/src/arm_cpu.cpp
 +++ b/src/arm_cpu.cpp
-@@ -343,17 +343,84 @@ static void where(std::uint64_t a, char *out, size_t n); // below: lib+offset
+@@ -343,17 +343,99 @@ static void where(std::uint64_t a, char *out, size_t n); // below: lib+offset
  #define APP0 "/app0"
  #endif
  extern "C" void droid_trace_write(const char *line, int n);
 -static void trace_write(const char *line, int n) { droid_trace_write(line, n); }
 +extern "C" void droid_trace_flush(void);
++extern "C" void droid_trace_append(const char *line, int n);
 +// (Free Fire patch) the hostcall lines go through a buffer: a write() a line costs ~1 ms on the
 +// console, and a traced library crawled. Written at 256 KB, at each thread report (a stalled
 +// game's trace is on disk), and before any line of droid_trace_write (exits, crashes) - in order.
@@ -43,6 +112,7 @@ index a39b5b0..5bc877a 100644
 +    std::lock_guard<std::mutex> g(trace_m);
 +    trace_flush_locked();
 +}
++extern "C" void droid_trace_append(const char *line, int n) { trace_write(line, n); } // buffered, in order
  extern "C" void droid_trace_write(const char *line, int n) {
 -    static int fd = -2;
 -    static std::mutex m;
@@ -54,6 +124,19 @@ index a39b5b0..5bc877a 100644
 +    if (trace_fd >= 0 && n > 0) (void)!write(trace_fd, line, (size_t)n);
  }
  extern "C" int droid_host_trace = 0; // arm_modules.c: trace a library's init calls
++static std::atomic<int> trace_noise_lines{ 0 };
++static std::atomic<bool> trace_noise_said{ false };
++static bool trace_noise(const char *n) {
++    static const char *const k[] = { "pthread_mutex_lock", "pthread_mutex_unlock", "pthread_mutex_trylock", "malloc",
++                                     "free", "calloc", "realloc", "strlen", "memcpy", "memset", "memcmp", "memmove",
++                                     "_Znwm", "_Znam", "_ZdlPv", "_ZdaPv", "strcmp", "strncmp", "strcpy", "strncpy",
++                                     "strchr", "strrchr", "strstr", "pthread_getspecific", "pthread_setspecific",
++                                     "pthread_self", "gettimeofday", "clock_gettime", "time", "__errno",
++                                     "pthread_once" };
++    for (const char *x : k)
++        if (!std::strcmp(n, x)) return true;
++    return false;
++}
  static std::atomic<int> host_trace_lines{ 0 };
  
 +// (Free Fire patch) trace_libs.txt in the app folder, a library name a line ("anon": ARM code
@@ -105,16 +188,25 @@ index a39b5b0..5bc877a 100644
  // AddressSanitizer's death callback: the crashing thread's last ARM->host call (thread_local
  // last_import is still valid there), which names the host library function that faulted.
  extern "C" void __sanitizer_set_death_callback(void (*)()) __attribute__((weak));
-@@ -721,7 +788,7 @@ struct Cpu final : Dynarmic::A64::UserCallbacks {
+@@ -721,7 +803,16 @@ struct Cpu final : Dynarmic::A64::UserCallbacks {
              x[i] = jit->GetRegister(i);
              v[i] = jit->GetVector(i);
          }
 -        int trace_this = droid_host_trace && host_trace_lines.fetch_add(1) < 200000;
-+        int trace_this = (droid_host_trace || traced_caller(te.lr)) && host_trace_lines.fetch_add(1) < 200000;
++        int trace_this = droid_host_trace || traced_caller(te.lr);
++        // (trace_libs.txt) locks, memory and string calls: the first 3000 only (they were most of it)
++        if (trace_this && !droid_host_trace && trace_noise(t.name) && trace_noise_lines.fetch_add(1) >= 3000) {
++            if (!trace_noise_said.exchange(true)) {
++                static const char said[] = "(trace: from here on no more lock / malloc / string / time calls)\n";
++                trace_write(said, (int)sizeof(said) - 1);
++            }
++            trace_this = 0;
++        }
++        if (trace_this && host_trace_lines.fetch_add(1) >= 200000) trace_this = 0;
          if (trace_this) {
              char at[96];
              where(te.lr, at, sizeof(at));
-@@ -1960,6 +2027,7 @@ extern "C" int arm_depth(void) { return ts.depth; }
+@@ -1960,6 +2051,7 @@ extern "C" int arm_depth(void) { return ts.depth; }
  extern "C" void arm_threads_report(void) {
      static std::uint64_t last_calls[MAX_THREAD_INFO];
      const int n = std::min(thread_info_count.load(), MAX_THREAD_INFO);
@@ -123,7 +215,7 @@ index a39b5b0..5bc877a 100644
      for (int i = 0; i < n; i++) {
          ThreadInfo &t = thread_infos[i];
 diff --git a/src/arm_imports.c b/src/arm_imports.c
-index c0996a4..0bd0f2c 100644
+index c0996a4..4a59b2f 100644
 --- a/src/arm_imports.c
 +++ b/src/arm_imports.c
 @@ -20,6 +20,7 @@
@@ -134,19 +226,73 @@ index c0996a4..0bd0f2c 100644
  void thread_place_named(pthread_t t, const char *name); // thread_place.c
  
  void *bionic_resolve(const char *name);
-@@ -1432,9 +1433,9 @@ static long arm_syscall(long n, long a, long b, long c, long d, long e, long f)
+@@ -1431,17 +1432,33 @@ static long arm_syscall(long n, long a, long b, long c, long d, long e, long f)
+ // by its arm64 number to the function our layer has for it; Linux's -errno on failure.
  void *linux_abi_resolve(const char *name);
  int droid_linux_errno(int e);
++static long linux_syscall(long n, const uint64_t *a);
  long arm_linux_syscall(long n, const uint64_t *a) {
 -    extern int droid_host_trace;
 +    extern int droid_host_trace, droid_trace_libs_active; // (droid_trace_libs_active: trace_libs.txt)
      void droid_trace_write(const char *line, int n); // arm_cpu.cpp: trace.txt, a write() a line
 -    if (droid_host_trace || n == 93 || n == 94 || (n >= 129 && n <= 131)) { // (exits and kills: always)
-+    if (droid_host_trace || droid_trace_libs_active || n == 93 || n == 94 || (n >= 129 && n <= 131)) { // (exits and kills: always)
-         static int lines;
+-        static int lines;
++    void droid_trace_append(const char *line, int n); // the same, buffered (in order)
++    const int ends = n == 93 || n == 94 || (n >= 129 && n <= 131); // exits and kills: always, on disk now
++    const int traced = droid_host_trace || droid_trace_libs_active || ends;
++    static int lines;
++    if (traced) {
          char line[200];
          const int k = snprintf(line, sizeof(line), "rawsys: [%#llx] %ld(%#llx, %#llx, %#llx, %#llx)\n",
-@@ -1627,6 +1628,9 @@ void arm_bench_calls(void) {
+                                (unsigned long long)(uintptr_t)pthread_self(), n, (unsigned long long)a[0],
+                                (unsigned long long)a[1], (unsigned long long)a[2], (unsigned long long)a[3]);
+-        if (lines++ < 200000) droid_trace_write(line, k);
++        if (lines++ < 200000) (ends ? droid_trace_write : droid_trace_append)(line, k);
+     }
++    const long r = linux_syscall(n, a);
++    if (traced && lines < 200000) { // what it answered (a negative errno: -38 not handled)
++        char line[96];
++        const int k = snprintf(line, sizeof(line), "  [%#llx] rawsys %ld -> %ld\n",
++                               (unsigned long long)(uintptr_t)pthread_self(), n, r);
++        droid_trace_append(line, k);
++    }
++    return r;
++}
++
++static long linux_syscall(long n, const uint64_t *a) {
++    extern int droid_trace_libs_active; // arm_cpu.cpp (trace_libs.txt)
+     static const struct { int nr; const char *fn; } calls[] = {
+         { 17, "getcwd" }, { 23, "dup" }, { 25, "fcntl" }, { 29, "ioctl" }, { 34, "mkdirat" },
+         { 46, "ftruncate" }, { 48, "faccessat" }, { 56, "openat" }, { 57, "close" }, { 61, "getdents64" },
+@@ -1454,9 +1471,25 @@ long arm_linux_syscall(long n, const uint64_t *a) {
+     long r = -1;
+     int handled = 0;
+     switch (n) {
+-    case 93: case 94: exit((int)a[0]);         // exit / exit_group
++    case 93: case 94: {                        // exit / exit_group
++        void droid_trace_flush(void); // arm_cpu.cpp
++        droid_trace_flush();
++        droid_log("arm: the game exited: raw %s(%d)", n == 93 ? "exit" : "exit_group", (int)a[0]);
++        exit((int)a[0]);
++    }
+     case 117: return 0;                        // ptrace: "not traced"
+-    case 129: case 130: case 131: return 0;    // kill / tkill / tgkill: nothing to do
++    case 129: case 130: case 131:              // kill / tkill / tgkill
++        // SIGKILL to the game itself ends it, as on a phone (a game, or its anti-cheat, stopping
++        // itself: in the log, not hidden); other signals and other processes: nothing to do
++        if ((n == 129 ? (long)a[1] : n == 130 ? (long)a[1] : (long)a[2]) == 9 &&
++            (n == 130 || (long)a[0] == (long)getpid() || (long)a[0] == 0)) {
++            void droid_trace_flush(void); // arm_cpu.cpp
++            droid_trace_flush();
++            droid_log("arm: the game ended itself: raw %s(%ld, SIGKILL)%s", n == 129 ? "kill" : n == 130 ? "tkill" : "tgkill",
++                      (long)a[0], droid_trace_libs_active ? " (trace.txt: the calls before it)" : "");
++            _exit(137);
++        }
++        return 0;
+     case 134: return raw_sigaction((int)a[0], (const unsigned char *)a[1], (unsigned char *)a[2]) == 0 ? 0 : -22;
+     case 135: return arm_sig_mask((int)a[0], (const uint64_t *)a[1], (uint64_t *)a[2]) == 0 ? 0 : -22;
+     case 167:                                  // prctl: PR_SET_NAME (thread_place.c)
+@@ -1627,6 +1660,9 @@ void arm_bench_calls(void) {
      uint32_t *c = droid_jit_alloc(sizeof(bench_code));
      if (!c) return;
      memcpy(c, bench_code, sizeof(bench_code));
@@ -156,7 +302,7 @@ index c0996a4..0bd0f2c 100644
      uint64_t thunk = arm_thunk("bench_nop", (void *)bench_nop_host);
      typedef uint64_t (*bench_fn)(uint64_t, uint64_t);
      bench_fn b = (bench_fn)arm_callback((uint64_t)c);
-@@ -1665,6 +1669,7 @@ int arm_imports_known(const char *in_path) {
+@@ -1665,6 +1701,7 @@ int arm_imports_known(const char *in_path) {
              if (strcmp(arm_table[i].name, name) == 0) p = arm_table[i].fn;
          if (!p) p = linux_abi_resolve(name);
          if (!p) p = droid_resolve(name);
@@ -164,7 +310,7 @@ index c0996a4..0bd0f2c 100644
          if (!p && !strncmp(name, "vk", 2)) p = vk_bridge_dlsym(name);
          if (p) {
              fprintf(out, "%s\n", name);
-@@ -1702,6 +1707,9 @@ void *arm_import(const char *name, int is_data) {
+@@ -1702,6 +1739,9 @@ void *arm_import(const char *name, int is_data) {
          if (strcmp(arm_table[i].name, name) == 0) p = arm_table[i].fn;
      if (!p) p = linux_abi_resolve(name);
      if (!p) p = droid_resolve(name);
@@ -174,6 +320,103 @@ index c0996a4..0bd0f2c 100644
      // data: as the loader says, and the media key names (untyped imports: they came out as functions)
      if (is_data || !strncmp(name, "AMEDIAFORMAT_KEY_", 17)) return p;
      if (p && !is_code(p)) {
+diff --git a/src/game_file.c b/src/game_file.c
+index 28a9e5e..c03f3cf 100644
+--- a/src/game_file.c
++++ b/src/game_file.c
+@@ -271,6 +271,77 @@ int axml_attr(const uint8_t *x, size_t len, const char *name, char *out, size_t
+     return 0;
+ }
+ 
++// An attribute of the first <tag> start tag (axml_attr's, for one tag): the manifest's
++// <application android:name>, the game's own Application class (it runs before any Activity)
++int axml_tag_attr(const uint8_t *x, size_t len, const char *tag, const char *name, char *out, size_t n) {
++    if (out && n) out[0] = 0;
++    if (!out || !n || len < 8 || u16(x) != 0x0003) return 0;
++    const uint8_t *pool = x + 8, *end = x + len;
++    if (u16(pool) != 0x0001) return 0;
++    uint32_t pool_size = u32(pool + 4), count = u32(pool + 8), flags = u32(pool + 16), strings = u32(pool + 20);
++    int utf8 = (flags & 0x100) != 0;
++    int tag_i = -1, name_i = -1;
++    char s[256];
++    for (uint32_t i = 0; i < count && i < 65536 && (tag_i < 0 || name_i < 0); i++) {
++        axml_string(pool, strings, utf8, i, end, s, sizeof(s));
++        if (tag_i < 0 && !strcmp(s, tag)) tag_i = (int)i;
++        else if (name_i < 0 && !strcmp(s, name)) name_i = (int)i;
++    }
++    if (tag_i < 0 || name_i < 0) return 0;
++    for (const uint8_t *c = pool + pool_size; c + 8 <= end;) {
++        uint32_t csize = u32(c + 4);
++        if (csize < 8) break;
++        if (u16(c) == 0x0102 && c + 36 <= end && (int)u32(c + 20) == tag_i) { // the tag's start
++            uint16_t attr_start = u16(c + 24), attr_size = u16(c + 26), attr_count = u16(c + 28);
++            const uint8_t *a = c + 16 + attr_start;
++            for (int k = 0; k < attr_count && a + 20 <= end; k++, a += attr_size) {
++                if ((int)u32(a + 4) != name_i) continue;
++                uint32_t raw = u32(a + 8), data = u32(a + 16);
++                if (raw < count) return axml_string(pool, strings, utf8, raw, end, out, n) > 0;
++                if (a[15] == 0x03 && data < count) return axml_string(pool, strings, utf8, data, end, out, n) > 0;
++                return 0;
++            }
++            return 0; // the first such tag doesn't have it
++        }
++        c += csize;
++    }
++    return 0;
++}
++
++// A DEX string (string_ids[i]): its MUTF-8 bytes after the ULEB128 length; NULL if out of bounds
++static const char *dex_string(const uint8_t *d, size_t len, uint32_t i) {
++    uint32_t n = u32(d + 0x38), off = u32(d + 0x3C);
++    if (i >= n || (size_t)off + (size_t)i * 4 + 4 > len) return NULL;
++    uint32_t at = u32(d + off + i * 4);
++    if (at >= len) return NULL;
++    const uint8_t *p = d + at, *end = d + len;
++    while (p < end && (*p & 0x80)) p++; // the length (UTF-16 units)
++    if (++p >= end || !memchr(p, 0, (size_t)(end - p))) return NULL;
++    return (const char *)p;
++}
++static const char *dex_type(const uint8_t *d, size_t len, uint32_t t) {
++    uint32_t n = u32(d + 0x40), off = u32(d + 0x44);
++    if (t >= n || (size_t)off + (size_t)t * 4 + 4 > len) return NULL;
++    return dex_string(d, len, u32(d + off + t * 4));
++}
++
++// A class's parent class in a classes.dex: its class_def (class_idx, access, superclass_idx, ...)
++int dex_superclass(const uint8_t *d, size_t len, const char *cls, char *out, size_t n) {
++    if (out && n) out[0] = 0;
++    if (!d || len < 0x70 || memcmp(d, "dex\n", 4) != 0 || !out || !n) return 0;
++    uint32_t count = u32(d + 0x60), off = u32(d + 0x64);
++    for (uint32_t i = 0; i < count && (size_t)off + (size_t)(i + 1) * 32 <= len; i++) {
++        const uint8_t *c = d + off + i * 32;
++        const char *name = dex_type(d, len, u32(c));
++        if (!name || strcmp(name, cls)) continue;
++        const uint32_t super = u32(c + 8);
++        const char *parent = super == 0xFFFFFFFFu ? NULL : dex_type(d, len, super);
++        snprintf(out, n, "%s", parent ? parent : "");
++        return 1;
++    }
++    return 0;
++}
++
+ static int axml_package(const uint8_t *x, size_t len, char *out, size_t n) {
+     return axml_attr(x, len, "package", out, n, NULL);
+ }
+diff --git a/src/game_file.h b/src/game_file.h
+index e712b25..4ab8bbf 100644
+--- a/src/game_file.h
++++ b/src/game_file.h
+@@ -23,6 +23,10 @@ typedef struct {
+ 
+ // An attribute of a binary AndroidManifest.xml (the first tag with it): its text, or *num
+ int axml_attr(const uint8_t *x, size_t len, const char *name, char *out, size_t n, long *num);
++// an attribute of the manifest's first <tag> (<application android:name>): its text; 0 if not there
++int axml_tag_attr(const uint8_t *x, size_t len, const char *tag, const char *name, char *out, size_t n);
++// a class's parent in a classes.dex (descriptors: "Lcom/x/Y;"): 1 with it in out if the DEX has the class
++int dex_superclass(const uint8_t *dex, size_t len, const char *cls, char *out, size_t n);
+ // a <meta-data> value of the manifest by its name (text and number); 0 if not there
+ int axml_meta(const uint8_t *x, size_t len, const char *key, char *out, size_t n, long *num);
+ 
 diff --git a/src/gl_overlay.inc b/src/gl_overlay.inc
 index aa2c6f0..c267630 100644
 --- a/src/gl_overlay.inc
@@ -196,6 +439,35 @@ index aa2c6f0..c267630 100644
          for (int k = 0; k < droid_marker_count && k < DROID_MARKERS; k++) {
              const droid_marker *d = &droid_markers[k];
              int side = d->size + 6;
+diff --git a/src/jni_impl.c b/src/jni_impl.c
+index 35e655c..1a8baf1 100644
+--- a/src/jni_impl.c
++++ b/src/jni_impl.c
+@@ -389,6 +389,12 @@ static jint register_natives(JNIEnv *env, jclass clazz, const JNINativeMethod *m
+     return JNI_OK;
+ }
+ 
++void *jni_split_dirs(void) {
++    for (size_t i = 0; i < sizeof(fieldsObject) / sizeof(fieldsObject[0]); i++)
++        if (fieldsObject[i].id == F_SPLIT_DIRS) return fieldsObject[i].value;
++    return NULL;
++}
++
+ void *jni_find_native(const char *name) {
+     for (int i = 0; i < native_count; i++)
+         if (strcmp(natives[i].name, name) == 0) return natives[i].fn;
+diff --git a/src/jni_impl.h b/src/jni_impl.h
+index 9aa6162..4043d45 100644
+--- a/src/jni_impl.h
++++ b/src/jni_impl.h
+@@ -12,5 +12,7 @@ void jni_set_app(const char *package, const char *apk_path, const char *lib_dir,
+ 
+ // A function the game registered with RegisterNatives, by its Java name.
+ void *jni_find_native(const char *name);
++// ApplicationInfo.splitSourceDirs (a String[] of the split APKs' paths; NULL: none)
++void *jni_split_dirs(void);
+ 
+ #endif
 diff --git a/src/linux_abi.c b/src/linux_abi.c
 index 147fb6e..52266e6 100644
 --- a/src/linux_abi.c
@@ -237,10 +509,19 @@ index 890a7f9..a272e97 100644
  
  #endif
 diff --git a/src/unity_host.c b/src/unity_host.c
-index 159ed67..d67cdb3 100644
+index 159ed67..2ab4f55 100644
 --- a/src/unity_host.c
 +++ b/src/unity_host.c
-@@ -19,6 +19,7 @@
+@@ -7,6 +7,8 @@
+ //   nativeRender() every frame (Unity makes its own EGL context inside).
+ 
+ #include <pthread.h>
++#include <sys/stat.h>
++#include <unistd.h>
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -19,6 +21,7 @@
  #include "mapper.h"
  #include "android_shim.h"
  #include "keymap.h"
@@ -248,7 +529,7 @@ index 159ed67..d67cdb3 100644
  #include "arm_cpu.h"
  #include "arm_modules.h"
  #include "java_layer.h"
-@@ -120,7 +121,7 @@ static void load_touch_map(void) {
+@@ -120,7 +123,7 @@ static void load_touch_map(void) {
  }
  
  // Touch pointers: slot 0-1 touchpad fingers, 2 the stick, 3.. the buttons.
@@ -257,7 +538,7 @@ index 159ed67..d67cdb3 100644
  // Each finger's pointer id as a phone gives it: the lowest one free when it goes down (the first
  // finger on the screen 0), not its slot (the cursor was 8: Dragon Ball Legends' menus only took
  // finger 0 and ignored every tap on the console; the PC's mouse is slot 0)
-@@ -315,6 +316,8 @@ static void cursor_press(int down) {
+@@ -315,6 +318,8 @@ static void cursor_press(int down) {
      touch(CURSOR_SLOT, down, droid_cursor_x, droid_cursor_y);
  }
  
@@ -266,7 +547,7 @@ index 159ed67..d67cdb3 100644
  // The D-pad on the on-screen joystick, as a thumb does it: down at the centre in one
  // frame, then out to the edge over the next ones (a floating joystick places itself
  // where the touch first lands, so a down and an edge at once only moved it).
-@@ -355,6 +358,7 @@ static void dpad_tick(void) {
+@@ -355,6 +360,7 @@ static void dpad_tick(void) {
  static void touches_release(void) {
      for (int i = 0; i < SLOTS; i++)
          if (slot[i].down) touch(i, 0, slot[i].x, slot[i].y);
@@ -274,7 +555,7 @@ index 159ed67..d67cdb3 100644
      cursor_pressing = 0;
      dpad_x = dpad_y = lstick_x = lstick_y = 0;
  }
-@@ -1008,6 +1012,7 @@ static void *unity_main(void *arg) {
+@@ -1008,6 +1014,7 @@ static void *unity_main(void *arg) {
          swipe_tick();
          dpad_tick();
          keymap_tick(unity_km_finger); // (the right stick's joystick)
@@ -282,6 +563,92 @@ index 159ed67..d67cdb3 100644
          unity_fps_target(frame);
          unity_hide_objects(frame);
          if (frame >= 1 && frame % 600 == 1) unity_stack_traces_off(); // again later: a game may set its own
+@@ -1106,6 +1113,76 @@ static void *unity_main(void *arg) {
+     }
+ }
+ 
++// ---- the game's own Application class: Tencent ACE's game shell -------------------------------
++// The manifest's <application android:name> runs before any Activity. Free Fire's FFApplication
++// extends com.ano.gshell.AnoApplication, whose Java (classes.dex) is:
++//   static { System.loadLibrary("anort"); }                 // its startup code, then JNI_OnLoad
++//   attachBaseContext(c) -> initialize(packageName, getFilesDir().getAbsolutePath(),
++//                                      nativeLibraryDir, sourceDir, splitSourceDirs)
++//   (initialize != 0: it throws "initialize failed.", which it catches itself)
++// Without it, libil2cpp's startup code (it calls libanort.so) waited forever in sem_wait at
++// libanort.so+0x29e74 for the state initialize sets up.
++extern const char *java_package, *java_apk_path, *java_lib_dir; // jni_impl.c: what Context answers
++static char app_class[200];
++static int app_ano_shell;
++void unity_set_application(const char *cls, int ano_shell) {
++    snprintf(app_class, sizeof(app_class), "%s", cls ? cls : "");
++    for (char *p = app_class; *p; p++)
++        if (*p == '.') *p = '/';
++    app_ano_shell = ano_shell;
++}
++
++static volatile int ano_done;
++static void *ano_watch(void *arg) {
++    (void)arg;
++    void arm_threads_report(void); // arm_cpu.cpp
++    for (int s = 1; s <= 90 && !ano_done; s++) {
++        sleep(1);
++        if ((s == 15 || s == 60) && !ano_done) {
++            droid_log("ano: AnoApplication.initialize still running after %d s: what every thread is doing:", s);
++            arm_threads_report();
++        }
++    }
++    return NULL;
++}
++
++static void ano_application(void) {
++    double t0 = now_ms();
++    so_module *m = arm_module_load("libanort.so"); // System.loadLibrary("anort"): its startup code
++    if (!m) {
++        droid_log("ano: libanort.so isn't in the APK: AnoApplication skipped");
++        return;
++    }
++    int java_jni_onload(void *so_module_ptr); // java_layer.c: JNI_OnLoad, once (its natives)
++    java_jni_onload(m);
++    typedef jint (*init_fn)(void *env, void *self, void *package, void *files, void *lib_dir, void *apk,
++                            void *splits);
++    init_fn init = (init_fn)jni_find_native("initialize");
++    droid_log("ano: System.loadLibrary(\"anort\") done in %.0f ms, initialize %s", now_ms() - t0,
++              init ? "registered" : "NOT registered by its JNI_OnLoad");
++    if (!init) return;
++    char files[300];
++    data_path(files, sizeof(files), "files"); // what Context.getFilesDir() answers (jni_impl.c)
++    mkdir(files, 0777);
++    void *e = arm_jni_env();
++    void *self = strdup(app_class[0] ? app_class : "com/ano/gshell/AnoApplication");
++    void *splits = jni_split_dirs();
++    droid_log("ano: AnoApplication.initialize(\"%s\", \"%s\", \"%s\", \"%s\", %s)", java_package, files,
++              java_lib_dir, java_apk_path, splits ? "splitSourceDirs" : "null");
++    ano_done = 0;
++    pthread_t w;
++    const int watching = pthread_create(&w, NULL, ano_watch, NULL) == 0;
++    t0 = now_ms();
++    jint rc = init(e, self, jni->NewStringUTF(&jni, java_package), jni->NewStringUTF(&jni, files),
++                   jni->NewStringUTF(&jni, java_lib_dir), jni->NewStringUTF(&jni, java_apk_path), splits);
++    ano_done = 1;
++    if (watching) pthread_detach(w);
++    void droid_trace_flush(void); // arm_cpu.cpp: trace.txt (trace_libs.txt) on disk up to here
++    droid_trace_flush();
++    droid_log("ano: AnoApplication.initialize = %d in %.0f ms%s", rc, now_ms() - t0,
++              rc ? " (its Java: \"initialize failed.\", caught there; the game goes on)" : "");
++}
++
+ // merged: Unity's player built into the game's own library (Genshin Impact: libyuanshen.so,
+ // libunity and il2cpp in one, no libmain): its JNI_OnLoad registers UnityPlayer's natives
+ static int unity_start(so_module *merged, const char *lib_dir, unity_poll_fn poll) {
+@@ -1115,6 +1192,8 @@ static int unity_start(so_module *merged, const char *lib_dir, unity_poll_fn pol
+     player = strdup("com/unity3d/player/UnityPlayer");
+     surface = strdup("android/view/Surface");
+ 
++    if (app_ano_shell) ano_application(); // the Application first, as Android runs it
++
+     so_module *libmain = merged;
+     if (merged) { // System.loadLibrary of it: its JNI_OnLoad registers NativeLoader (libmain's part)
+         droid_log("unity: Unity's player in the game's own library (%zu MB, no libmain / libunity)", merged->size >> 20);
 diff --git a/src/vulkan_bridge.c b/src/vulkan_bridge.c
 index 8ab72af..184c089 100644
 --- a/src/vulkan_bridge.c
