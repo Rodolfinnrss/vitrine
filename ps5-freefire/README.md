@@ -160,8 +160,9 @@ O motor com teclado e mouse é o Hydroid com o patch da pasta `hydroid/`. No seu
 24.04 ou WSL2 no Windows):
 
 1. Instale as dependências do [BUILD.md](https://github.com/ZiZc3/Hydroid/blob/main/BUILD.md)
-   do Hydroid: PS5_Vulkan com o payload SDK, o SDK ps5-opengl 1.0.0, o Android NDK r27c, o FFmpeg
-   do PS5, dynarmic e astc-encoder. `bash compilar.sh` diz o que falta antes de começar.
+   do Hydroid: PS5_Vulkan com o payload SDK, o SDK ps5-opengl, o Android NDK r27c, o FFmpeg
+   do PS5, dynarmic, astc-encoder e o ANGLE. `bash compilar.sh` diz o que falta antes de começar.
+   Veja abaixo como cada uma foi feita no build de 09/12/2026.
 2. Rode `bash compilar.sh FreeFire.xapk`. Ele faz o resto:
    - baixa o Hydroid na versão testada (`b43e11d`);
    - aplica o teclado e o mouse e roda os testes;
@@ -169,6 +170,34 @@ O motor com teclado e mouse é o Hydroid com o patch da pasta `hydroid/`. No seu
    - monta `dist/PPSA26390`.
 
 Para aplicar só o patch num Hydroid que você já tem: `bash hydroid/aplicar.sh <pasta do Hydroid>`.
+
+### Como o motor de 09/12/2026 foi compilado
+
+Num Ubuntu 24.04, com clang-18, lld-18, llvm-18, `libclang-rt-18-dev` (o `libclang_rt.builtins`
+que o link do RADV usa), meson ≥ 1.4 (`pip install meson`), nasm, rsync e, para o RADV,
+`libclc-18-dev`, `llvm-spirv-18`, `libllvmspirvlib-18-dev`, `libclang-18-dev` e `python3-mako`:
+
+| Dependência | Como |
+|---|---|
+| PS5_Vulkan `7f492b4` | `tools/setup-native-dependencies.sh` (payload SDK v0.42, zlib 1.3.2), `make libc`, o `ps5-native-tool` como o `tools/build.sh` dele compila |
+| RADV | `PS5_MESA_FORK=<clone do mihawk-99/PS5_Mesa em 1ba9874f> tools/build-radv.sh release` |
+| ps5-opengl | a release `v1.0.2` (a 1.0.0 do BUILD.md não está mais publicada; a 1.0.2 diz "não validada no console") |
+| FFmpeg | 7.1, configurado para o PS5 com o `title/toolchain/ps5-cc` do Hydroid, só os decodificadores e demuxers que o `mediandk.c` usa, ligado nos stubs do SDK (`--extra-libs`) para o configure achar as funções |
+| dynarmic | `suyu-emu/dynarmic` `a2ef15df6d` |
+| Boost | 1.86, os cabeçalhos |
+| ANGLE | `1bddff36f` (20/11/2026), `gclient sync --nohooks` sem SwiftShader, cherry, dawn, gles1_conform, libpng, VK-GL-CTS, llvm, catapult, perfetto e mesa; `gn gen out/ps5ref` com Vulkan, display `simple`, sem X11/Wayland, `use_custom_libcxx=false`, `enable_rust=false`, `angle_enable_perfetto=false`; só os 22 arquivos gerados no PC, depois `python3 third_party/build-angle-ps5.py` no Hydroid |
+
+O Hydroid publicado não compila assim como está. O `aplicar.sh` acerta quatro pontos:
+- o `title/isolate-radv.py`, que o `build-title.sh` chama e o repositório não tem (este é o
+  `hydroid/isolate-radv.py`: os nomes do Mesa do RADV ficam privados, senão colidem com os
+  4.750 do Mesa do ps5-opengl);
+- a declaração do `droid_log` no dynarmic;
+- o ANGLE sem o `mock_icd.cpp` do vulkan-tools, que define os mesmos `vk_icd*` do RADV;
+- o abseil do ANGLE com `write()` em vez de `syscall()`, que o PS5 não exporta.
+
+Resultado: `eboot.bin` de 70 MB, 477 imports. Todos estão nos módulos do sistema, e nenhum está
+na lista do que falta no console. Os 5 imports novos em relação ao release 1.0.0 são `lround`,
+`modf`, `pthread_getschedparam`, `pthread_getthreadid_np` e `sysctlbyname`.
 
 ## Ler o log e me mandar
 
@@ -228,6 +257,10 @@ endereço 0 (`arm: BAD write at 0x1`, `libanort.so+0x120c88`), a `libil2cpp.so` 
 A correção é o `hydroid/src/cxx_runtime.c`, que já está no patch. Ela precisa do motor
 compilado (`compilar.sh`, num PC): não dá para pôr por arquivo de configuração. Só faz o que o
 sistema do celular faria. Se o anticheat recusar o ambiente depois disso, o projeto para aí.
+
+O motor com a correção foi compilado em 09/12/2026 (veja Compilar). Quem já tem o app no PS5
+troca só o `eboot.bin` e o `imports.txt` (`FreeFire-atualizacao-motor.zip`, com o passo a passo
+dentro). Os dois vão juntos porque o motor lê o `imports.txt` ao abrir.
 
 ## Limites e riscos
 

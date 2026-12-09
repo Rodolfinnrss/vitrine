@@ -12,7 +12,8 @@ teclas dentro do jogo (F12). O uso está no [README do pacote](../README.md#tecl
 | `src/kbm_unity.inc` | A ligação com o `unity_host.c`: toques, cursor, marcadores do editor, `kbmap.txt` |
 | `src/cxx_runtime.c`, `.h` | O runtime de C++ que todo Android traz no `libstdc++.so`: `operator new` e `delete`, as guardas de `static` e `__cxa_pure_virtual` |
 | `hydroid-teclado-mouse.patch` | As mudanças nos arquivos do Hydroid (20 linhas em 8 arquivos) |
-| `aplicar.sh` | Copia os arquivos novos e aplica o patch num checkout do Hydroid; depois roda os testes |
+| `isolate-radv.py` | O `title/isolate-radv.py` que o `build-title.sh` chama e o Hydroid publicado não traz: os nomes do Mesa do RADV ficam privados para ele linkar ao lado do Mesa do ps5-opengl |
+| `aplicar.sh` | Copia os arquivos novos e aplica o patch num checkout do Hydroid; acerta o que falta para compilar (o `isolate-radv.py`, o `droid_log` no dynarmic, o ANGLE sem o mock ICD e o abseil sem `syscall`); depois roda os testes |
 | `tests/` e `Makefile` | Testes no PC: `make test`, ou `make test HYDROID=<pasta>` para incluir a ligação com a Unity |
 
 O patch muda o Hydroid assim:

@@ -20,7 +20,8 @@ testado=b43e11d01cee7102dbc76612da115a04f78fd21b
 }
 # o que o Hydroid publicado não traz para compilar (vale mesmo com o patch já aplicado):
 # - title/isolate-radv.py, que o build-title.sh chama (o Mesa do RADV ao lado do Mesa do ps5-opengl);
-# - a declaração de droid_log no a64_interface.cpp do dynarmic (o patch dele usa sem declarar).
+# - a declaração de droid_log no a64_interface.cpp do dynarmic (o patch dele usa sem declarar);
+# - duas mudanças no build do ANGLE para o PS5 (o mock ICD do vulkan-tools fora; o abseil sem syscall).
 consertos_do_build() {
     cp "$aqui/isolate-radv.py" "$alvo/title/isolate-radv.py"
     local dyn="$alvo/third_party/patches/dynarmic-ps5.py"
@@ -36,6 +37,23 @@ if 'droid_log(' in s and decl not in s:
     i = s.index('#include')
     open(path, 'w', encoding='utf-8').write(s[:i] + decl + s[i:])
     print('dynarmic: droid_log declared')
+PY
+    fi
+    # o ANGLE do PS5 sem o driver Vulkan de teste do vulkan-tools (mock_icd.cpp): ele define
+    # vk_icdGetInstanceProcAddr & co., os mesmos nomes do RADV, e o link para em duplicados
+    sed -i "s|^SKIP = ('third_party/vulkan-loader/', 'SystemInfo_libpci.cpp')|SKIP = ('third_party/vulkan-loader/', 'third_party/vulkan-tools/', 'SystemInfo_libpci.cpp')|" \
+        "$alvo/third_party/build-angle-ps5.py"
+    # o abseil do ANGLE escreve os próprios erros com syscall(SYS_write), que o PS5 não exporta
+    # (o link para em "undefined symbol: syscall"): no PS5, com write(), que ele tem
+    local ang="$alvo/third_party/patches/angle-ps5.py"
+    if ! grep -q "absl raw_logging" "$ang"; then
+        cat >> "$ang" <<'PY'
+
+# (patch do Free Fire) absl raw_logging: write() on the PS5, not syscall(SYS_write) (no syscall export)
+patch('third_party/abseil-cpp/absl/base/internal/raw_logging.cc',
+      '#if (defined(__linux__) || defined(__FreeBSD__)) && !defined(__ANDROID__)\n#include <sys/syscall.h>',
+      '#if (defined(__linux__) || defined(__FreeBSD__)) && !defined(__ANDROID__) && !defined(ANGLE_PLATFORM_PS5)\n'
+      '#include <sys/syscall.h>')
 PY
     fi
     chmod +x "$alvo/title/toolchain/ps5-cc" "$alvo/title/toolchain/ps5-c++"
