@@ -275,6 +275,12 @@ Daqui para a frente, só entendendo o que o código decifrado do anticheat esper
 passar, e isso é contornar o anticheat. Por isso o projeto para aqui para o Free Fire. O motor
 (teclado e mouse, runtime de C++) continua servindo para jogos sem anticheat.
 
+Próximo passo: o `FreeFire-diagnostico.zip` traz o motor com o `trace_libs.txt` (`libanort.so`
+e `anon`). Com ele, o `trace.txt` mostra cada chamada da `libanort` ao sistema e o que ela
+recebeu de volta. Se alguma função padrão do Android estiver respondendo diferente de um
+celular (criar thread, `dlopen`, semáforo, syscall), ela aparece ali e dá para consertar no
+motor. Se o registro mostrar o anticheat recusando o ambiente, aí é o fim da linha.
+
 ## Limites e riscos
 
 - **Anticheat:** eu não vou desligar, contornar nem enganar o anticheat do Free Fire. Se ele

@@ -10,8 +10,71 @@ index 209d9ce..2b50678 100644
  
  // The log is written by its own thread: a game thread only copies its line into
  // memory (writing + flushing each line to disk and klog cost ~1 ms, every frame:
+diff --git a/src/arm_cpu.cpp b/src/arm_cpu.cpp
+index a39b5b0..9d7b7c5 100644
+--- a/src/arm_cpu.cpp
++++ b/src/arm_cpu.cpp
+@@ -354,6 +354,49 @@ extern "C" void droid_trace_write(const char *line, int n) {
+ extern "C" int droid_host_trace = 0; // arm_modules.c: trace a library's init calls
+ static std::atomic<int> host_trace_lines{ 0 };
+ 
++// (Free Fire patch) trace_libs.txt in the app folder, a library name a line ("anon": ARM code
++// outside every library, code a game wrote itself): the calls those make into ours go to
++// trace.txt with what each returned, from their first constructor on. An strace of a library.
++extern "C" void *arm_module_at(std::uint64_t addr, const char **name, const char **path);
++extern "C" int droid_trace_libs_active = 0; // arm_imports.c: raw syscalls into trace.txt too
++static char trace_libs[8][64];
++static int trace_lib_count;
++static bool trace_anon;
++static std::atomic<int> trace_libs_state{ -1 }; // -1 not read yet, 0 none, 1 some
++static std::once_flag trace_libs_once;
++static void trace_libs_load() {
++    std::FILE *f = std::fopen(APP0 "/trace_libs.txt", "r");
++    if (f) {
++        char line[128];
++        while (trace_lib_count < 8 && std::fgets(line, sizeof line, f)) {
++            line[std::strcspn(line, "\r\n \t")] = 0;
++            if (!line[0] || line[0] == '#') continue;
++            if (!std::strcmp(line, "anon")) trace_anon = true;
++            else std::snprintf(trace_libs[trace_lib_count++], sizeof trace_libs[0], "%s", line);
++        }
++        std::fclose(f);
++    }
++    const int on = trace_lib_count > 0 || trace_anon;
++    droid_trace_libs_active = on;
++    if (on)
++        droid_log("trace: the calls of %d librar%s%s go to trace.txt (trace_libs.txt)", trace_lib_count,
++                  trace_lib_count == 1 ? "y" : "ies", trace_anon ? " and of ARM code outside every library" : "");
++    trace_libs_state.store(on, std::memory_order_release);
++}
++static bool traced_caller(std::uint64_t lr) {
++    int state = trace_libs_state.load(std::memory_order_acquire);
++    if (state < 0) {
++        std::call_once(trace_libs_once, trace_libs_load);
++        state = trace_libs_state.load(std::memory_order_acquire);
++    }
++    if (!state) return false;
++    const char *name = nullptr;
++    if (!arm_module_at(lr, &name, nullptr)) return trace_anon;
++    for (int i = 0; i < trace_lib_count; i++)
++        if (name && !std::strcmp(name, trace_libs[i])) return true;
++    return false;
++}
++
+ // AddressSanitizer's death callback: the crashing thread's last ARM->host call (thread_local
+ // last_import is still valid there), which names the host library function that faulted.
+ extern "C" void __sanitizer_set_death_callback(void (*)()) __attribute__((weak));
+@@ -721,7 +764,7 @@ struct Cpu final : Dynarmic::A64::UserCallbacks {
+             x[i] = jit->GetRegister(i);
+             v[i] = jit->GetVector(i);
+         }
+-        int trace_this = droid_host_trace && host_trace_lines.fetch_add(1) < 200000;
++        int trace_this = (droid_host_trace || traced_caller(te.lr)) && host_trace_lines.fetch_add(1) < 200000;
+         if (trace_this) {
+             char at[96];
+             where(te.lr, at, sizeof(at));
 diff --git a/src/arm_imports.c b/src/arm_imports.c
-index c0996a4..025c8b2 100644
+index c0996a4..0883f3c 100644
 --- a/src/arm_imports.c
 +++ b/src/arm_imports.c
 @@ -20,6 +20,7 @@
@@ -22,6 +85,18 @@ index c0996a4..025c8b2 100644
  void thread_place_named(pthread_t t, const char *name); // thread_place.c
  
  void *bionic_resolve(const char *name);
+@@ -1432,9 +1433,9 @@ static long arm_syscall(long n, long a, long b, long c, long d, long e, long f)
+ void *linux_abi_resolve(const char *name);
+ int droid_linux_errno(int e);
+ long arm_linux_syscall(long n, const uint64_t *a) {
+-    extern int droid_host_trace;
++    extern int droid_host_trace, droid_trace_libs_active; // (droid_trace_libs_active: trace_libs.txt)
+     void droid_trace_write(const char *line, int n); // arm_cpu.cpp: trace.txt, a write() a line
+-    if (droid_host_trace || n == 93 || n == 94 || (n >= 129 && n <= 131)) { // (exits and kills: always)
++    if (droid_host_trace || droid_trace_libs_active || n == 93 || n == 94 || (n >= 129 && n <= 131)) { // (exits and kills: always)
+         static int lines;
+         char line[200];
+         const int k = snprintf(line, sizeof(line), "rawsys: [%#llx] %ld(%#llx, %#llx, %#llx, %#llx)\n",
 @@ -1665,6 +1666,7 @@ int arm_imports_known(const char *in_path) {
              if (strcmp(arm_table[i].name, name) == 0) p = arm_table[i].fn;
          if (!p) p = linux_abi_resolve(name);
@@ -62,6 +137,35 @@ index aa2c6f0..c267630 100644
          for (int k = 0; k < droid_marker_count && k < DROID_MARKERS; k++) {
              const droid_marker *d = &droid_markers[k];
              int side = d->size + 6;
+diff --git a/src/linux_abi.c b/src/linux_abi.c
+index 147fb6e..52266e6 100644
+--- a/src/linux_abi.c
++++ b/src/linux_abi.c
+@@ -2390,6 +2390,15 @@ static int l_pthread_attr_getstack(guest_attr *a, void **addr, size_t *size) {
+     return pthread_attr_getstack((pthread_attr_t *)a, addr, size);
+ }
+ 
++// (Free Fire patch) bionic has it; it was a stub that answered 0 and left the size unwritten
++static int l_pthread_attr_getstacksize(guest_attr *a, size_t *size) {
++    if (a->magic == GUEST_ATTR_MAGIC) {
++        *size = a->size;
++        return 0;
++    }
++    return pthread_attr_getstacksize((pthread_attr_t *)a, size);
++}
++
+ static int l_pthread_attr_destroy(guest_attr *a) {
+     if (a->magic == GUEST_ATTR_MAGIC) {
+         a->magic = 0;
+@@ -2606,7 +2615,7 @@ static const struct { const char *name; void *fn; } table[] = {
+     L("sigfillset", l_sigfillset), L("sigaddset", l_sigaddset), L("sigdelset", l_sigdelset),
+     L("signal", l_signal), L("sigsuspend", l_sigsuspend), L("sigaltstack", l_zero),
+     L("pthread_sigmask", l_pthread_sigmask), L("sigprocmask", l_sigprocmask), L("pthread_kill", l_pthread_kill), L("pthread_atfork", l_zero),
+-    L("pthread_getattr_np", l_pthread_getattr_np), L("pthread_attr_getstack", l_pthread_attr_getstack),
++    L("pthread_getattr_np", l_pthread_getattr_np), L("pthread_attr_getstack", l_pthread_attr_getstack), L("pthread_attr_getstacksize", l_pthread_attr_getstacksize),
+     L("pthread_attr_destroy", l_pthread_attr_destroy), L("sched_getaffinity", l_sched_getaffinity),
+     L("sched_setaffinity", l_zero), L("gettid", l_gettid), L("uname", l_uname),
+     L("fnmatch", l_fnmatch), L("basename", l_basename), L("lldiv", l_lldiv),
 diff --git a/src/mapper.h b/src/mapper.h
 index 890a7f9..a272e97 100644
 --- a/src/mapper.h
