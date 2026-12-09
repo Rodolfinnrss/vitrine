@@ -298,6 +298,19 @@ O Hydroid não roda o Java do jogo, então pulava a classe Application inteira. 
 O log mostra tudo nas linhas `ano:`. Se o `initialize` passar de 15 s, o log também ganha um
 relatório das threads.
 
+Durante o `initialize`, a `libanort` sobe as classes da Application com `getClass()` e
+`getSuperclass()` até chegar em `null`, e a `libanogs` pede a Application por
+`ActivityThread.currentActivityThread().getApplication()`. Na primeira versão, o Java do motor
+respondia `getSuperclass` com um objeto vazio que nunca era `null`. A `libanort` repetia
+a busca por cerca de 150 mil vezes, a tabela de classes enchia e o jogo crashava (SIGBUS).
+Agora o motor responde com a hierarquia real:
+
+- as classes do jogo, pelo `classes*.dex`;
+- as do Android, por uma tabela (`Application` → `ContextWrapper` → `Context` → `Object`);
+- `null` acima de `java.lang.Object`.
+
+O `getApplication()` devolve a mesma Application que o `initialize` recebeu (`java_layer.c`).
+
 Mais duas mudanças, para o motor agir como um celular e mostrar o que aconteceu:
 
 - `kill`/`tkill`/`tgkill` com SIGKILL para o próprio jogo e `exit_group` direto (`svc`) agora

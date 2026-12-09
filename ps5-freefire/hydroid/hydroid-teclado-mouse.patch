@@ -1,5 +1,5 @@
 diff --git a/src/app_main.c b/src/app_main.c
-index 209d9ce..54fff68 100644
+index 209d9ce..191fad5 100644
 --- a/src/app_main.c
 +++ b/src/app_main.c
 @@ -86,6 +86,7 @@ static void notify(const char *msg) {
@@ -10,7 +10,7 @@ index 209d9ce..54fff68 100644
  
  // The log is written by its own thread: a game thread only copies its line into
  // memory (writing + flushing each line to disk and klog cost ~1 ms, every frame:
-@@ -906,6 +907,41 @@ static void count_entry(const char *name, void *ctx) {
+@@ -906,6 +907,44 @@ static void count_entry(const char *name, void *ctx) {
      (*(int *)ctx)++;
  }
  
@@ -34,6 +34,8 @@ index 209d9ce..54fff68 100644
 +    static unsigned char *dex[16];
 +    static size_t dex_len[16];
 +    static int loaded;
++    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER; // (Java's getSuperclass: any thread)
++    pthread_mutex_lock(&lock);
 +    if (!loaded) {
 +        loaded = 1;
 +        for (int i = 0; i < 16; i++) {
@@ -44,6 +46,7 @@ index 209d9ce..54fff68 100644
 +            if (!dex[i]) break;
 +        }
 +    }
++    pthread_mutex_unlock(&lock);
 +    for (int i = 0; i < 16 && dex[i]; i++)
 +        if (dex_superclass(dex[i], dex_len[i], cls, out, n)) return 1;
 +    return 0;
@@ -52,7 +55,7 @@ index 209d9ce..54fff68 100644
  static int has_entry(const char *name) {
      int n = 0;
      apk_each(name, count_entry, &n);
-@@ -1333,6 +1369,25 @@ static void run_apk(const char *file) {
+@@ -1333,6 +1372,25 @@ static void run_apk(const char *file) {
          pad_touch_events = 1;
          void arm_warm_start(void); // arm_cpu.cpp: WarmStart (its threads wait for Unity's libraries)
          arm_warm_start();
@@ -439,8 +442,115 @@ index aa2c6f0..c267630 100644
          for (int k = 0; k < droid_marker_count && k < DROID_MARKERS; k++) {
              const droid_marker *d = &droid_markers[k];
              int side = d->size + 6;
+diff --git a/src/java_layer.c b/src/java_layer.c
+index 17b7e32..ae7e36c 100644
+--- a/src/java_layer.c
++++ b/src/java_layer.c
+@@ -172,6 +172,68 @@ static jvalue class_get_name(jobject self, const jvalue *a) {
+     return L(jstr(name));
+ }
+ 
++// ---- java.lang.Class.getSuperclass (and JNI's GetSuperclass) -----------------------------
++// The game's own classes: their parents in its classes*.dex (app_main.c); Android's: the real
++// hierarchy of the ones a game's classes extend (Application, Activity: the Context family);
++// any other: java.lang.Object, whose parent is null. Free Fire's libanort walks its Application's
++// classes from getClass() up to null: answers that were never null looped it until memory ran out.
++int game_dex_superclass(const char *cls, char *out, size_t n); // app_main.c
++static const char *const framework_parents[][2] = {
++    { "android/app/Application", "android/content/ContextWrapper" },
++    { "android/app/Activity", "android/view/ContextThemeWrapper" },
++    { "android/app/NativeActivity", "android/app/Activity" },
++    { "android/app/Service", "android/content/ContextWrapper" },
++    { "android/app/IntentService", "android/app/Service" },
++    { "android/app/backup/BackupAgent", "android/content/ContextWrapper" },
++    { "android/view/ContextThemeWrapper", "android/content/ContextWrapper" },
++    { "android/content/ContextWrapper", "android/content/Context" },
++    { "android/widget/FrameLayout", "android/view/ViewGroup" },
++    { "android/view/SurfaceView", "android/view/View" },
++    { "android/view/ViewGroup", "android/view/View" },
++    { "java/lang/Thread", "java/lang/Object" },
++};
++const char *java_superclass_name(const char *cls, char *out, size_t n) {
++    char at[256];
++    snprintf(at, sizeof(at), "%s", cls && *cls ? cls : "java/lang/Object");
++    for (char *p = at; *p; p++)
++        if (*p == '.') *p = '/';
++    if (!strcmp(at, "java/lang/Object")) return NULL; // the top
++    if (at[0] == '[') return snprintf(out, n, "java/lang/Object"), out; // an array
++    char desc[260], up[256];
++    snprintf(desc, sizeof(desc), "L%s;", at);
++    if (game_dex_superclass(desc, up, sizeof(up))) { // one of the game's: as its DEX says
++        const size_t l = strlen(up);
++        if (l < 3 || up[0] != 'L' || up[l - 1] != ';') return NULL;
++        snprintf(out, n, "%.*s", (int)(l - 2), up + 1);
++        return out;
++    }
++    for (size_t i = 0; i < sizeof(framework_parents) / sizeof(framework_parents[0]); i++)
++        if (!strcmp(at, framework_parents[i][0])) return snprintf(out, n, "%s", framework_parents[i][1]), out;
++    snprintf(out, n, "java/lang/Object"); // (an interface's is null on a phone: none asked yet)
++    return out;
++}
++jclass java_superclass(jclass c) {
++    char up[256];
++    const char *name = !placeholder(c) && !as_obj((jobject)c) ? (const char *)c : "java/lang/Object";
++    const char *parent = java_superclass_name(name, up, sizeof(up));
++    return parent ? find_class(parent) : NULL;
++}
++static jvalue class_get_superclass(jobject self, const jvalue *a) {
++    (void)a;
++    return L(java_superclass((jclass)self));
++}
++
++// ---- android.app.ActivityThread: the app's main thread and its Application -------------
++// Android's hidden class every app process has: currentActivityThread() is the process's,
++// getApplication() / currentApplication() the Application object it made at startup. Free
++// Fire's libanogs reads its Application this way: the one AnoApplication.initialize was given
++// (unity_host.c), else an Application of the stub kind as before.
++static jobject app_object;
++void java_set_application(jobject app) { app_object = app; }
++static jobject application_object(void) { return app_object ? app_object : (jobject)new_obj("android/app/Application"); }
++static jvalue at_current(jobject self, const jvalue *a) { (void)self; (void)a; return L(new_obj("android/app/ActivityThread")); }
++static jvalue at_application(jobject self, const jvalue *a) { (void)self; (void)a; return L(application_object()); }
++
+ // ---- java.lang.StringBuilder ---------------------------------------------------------
+ 
+ static void sb_add(jobj *s, const char *t, size_t n) {
+@@ -5766,6 +5828,10 @@ static const jmeth methods[] = {
+     // Genshin Impact's Unity (its ReflectionHelper): the same, declared to return Object
+     { "java/lang/Class", "forName", "(Ljava/lang/String;)Ljava/lang/Object;", class_for_name },
+     { "java/lang/Class", "getName", "()Ljava/lang/String;", class_get_name },
++    { "java/lang/Class", "getSuperclass", "()Ljava/lang/Class;", class_get_superclass },
++    { "android/app/ActivityThread", "currentActivityThread", "()Landroid/app/ActivityThread;", at_current },
++    { "android/app/ActivityThread", "getApplication", "()Landroid/app/Application;", at_application },
++    { "android/app/ActivityThread", "currentApplication", "()Landroid/app/Application;", at_application },
+     { "java/lang/ClassLoader", "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", class_for_name },
+     { "java/lang/Object", "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", object_load_class },
+     { "java/lang/StringBuilder", "<init>", "()V", sb_new },
+diff --git a/src/java_layer.h b/src/java_layer.h
+index 62b1468..08f4ddb 100644
+--- a/src/java_layer.h
++++ b/src/java_layer.h
+@@ -1,6 +1,8 @@
+ #ifndef JAVA_LAYER_H
+ #define JAVA_LAYER_H
+ 
++#include <stddef.h>
++
+ #include "FalsoJNI.h"
+ 
+ // Methods of our Java classes (StringBuilder, Class, InputStream...), found
+@@ -13,6 +15,9 @@ jvalue java_call(jmethodID id, jobject self, const jvalue *args);
+ int java_is_object(jobject o);       // one of our objects (not a FalsoJNI string)
+ int java_is_string(jobject o);       // a FalsoJNI java.lang.String
+ const char *java_text(jobject o);    // a String's text (or a raw C string's)
++jclass java_superclass(jclass c);   // Class.getSuperclass (NULL: java.lang.Object's)
++const char *java_superclass_name(const char *cls, char *out, size_t n); // the same by name ("a/b/C")
++void java_set_application(jobject app); // ActivityThread.getApplication()'s answer
+ jclass java_class_of(jobject o);     // its class (never a placeholder)
+ void java_note_class(jclass c);      // c is a class handle (from FindClass)
+ jboolean java_instance_of(jobject o, jclass cls);
 diff --git a/src/jni_impl.c b/src/jni_impl.c
-index 35e655c..1a8baf1 100644
+index 35e655c..f39f0a2 100644
 --- a/src/jni_impl.c
 +++ b/src/jni_impl.c
 @@ -389,6 +389,12 @@ static jint register_natives(JNIEnv *env, jclass clazz, const JNINativeMethod *m
@@ -456,6 +566,19 @@ index 35e655c..1a8baf1 100644
  void *jni_find_native(const char *name) {
      for (int i = 0; i < native_count; i++)
          if (strcmp(natives[i].name, name) == 0) return natives[i].fn;
+@@ -438,9 +444,12 @@ void jni_set_app(const char *package, const char *apk_path, const char *lib_dir,
+     if (activity) set_field(F_CURRENT_ACTIVITY, (jobject)activity), set_field(F_UNITY_PLAYER, (jobject)activity);
+ }
+ 
++static jclass get_superclass(JNIEnv *e, jclass c) { (void)e; return java_superclass(c); } // (FalsoJNI's: NULL)
++
+ void jni_setup(void) {
+     jni_init();
+     ((struct JNINativeInterface *)jni)->RegisterNatives = register_natives;
++    ((struct JNINativeInterface *)jni)->GetSuperclass = get_superclass;
+     set_field(F_VERSION_NAME, jni->NewStringUTF(&jni, "1.0"));
+     set_field(F_MODEL, jni->NewStringUTF(&jni, "PlayStation 5"));
+     set_field(F_MANUFACTURER, jni->NewStringUTF(&jni, "Sony"));
 diff --git a/src/jni_impl.h b/src/jni_impl.h
 index 9aa6162..4043d45 100644
 --- a/src/jni_impl.h
@@ -509,7 +632,7 @@ index 890a7f9..a272e97 100644
  
  #endif
 diff --git a/src/unity_host.c b/src/unity_host.c
-index 159ed67..2ab4f55 100644
+index 159ed67..f0625d7 100644
 --- a/src/unity_host.c
 +++ b/src/unity_host.c
 @@ -7,6 +7,8 @@
@@ -563,7 +686,7 @@ index 159ed67..2ab4f55 100644
          unity_fps_target(frame);
          unity_hide_objects(frame);
          if (frame >= 1 && frame % 600 == 1) unity_stack_traces_off(); // again later: a game may set its own
-@@ -1106,6 +1113,76 @@ static void *unity_main(void *arg) {
+@@ -1106,6 +1113,77 @@ static void *unity_main(void *arg) {
      }
  }
  
@@ -620,6 +743,7 @@ index 159ed67..2ab4f55 100644
 +    mkdir(files, 0777);
 +    void *e = arm_jni_env();
 +    void *self = strdup(app_class[0] ? app_class : "com/ano/gshell/AnoApplication");
++    java_set_application(self); // ActivityThread.currentActivityThread().getApplication(): this one
 +    void *splits = jni_split_dirs();
 +    droid_log("ano: AnoApplication.initialize(\"%s\", \"%s\", \"%s\", \"%s\", %s)", java_package, files,
 +              java_lib_dir, java_apk_path, splits ? "splitSourceDirs" : "null");
@@ -640,7 +764,7 @@ index 159ed67..2ab4f55 100644
  // merged: Unity's player built into the game's own library (Genshin Impact: libyuanshen.so,
  // libunity and il2cpp in one, no libmain): its JNI_OnLoad registers UnityPlayer's natives
  static int unity_start(so_module *merged, const char *lib_dir, unity_poll_fn poll) {
-@@ -1115,6 +1192,8 @@ static int unity_start(so_module *merged, const char *lib_dir, unity_poll_fn pol
+@@ -1115,6 +1193,8 @@ static int unity_start(so_module *merged, const char *lib_dir, unity_poll_fn pol
      player = strdup("com/unity3d/player/UnityPlayer");
      surface = strdup("android/view/Surface");
  
