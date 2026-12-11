@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Medida Certa</title>
+<meta name="claude:search" content="Catálogo de peças industriais e automotivas que identifica a peça pelas medidas: rolamentos, retentores, cruzetas, trizetas, mancais, selos mecânicos, correias e buchas. Você digita as medidas tiradas com o paquímetro e o app mostra a peça exata ou a mais próxima, com desenho técnico cotado. Inclui tutorial de como medir cada peça, catálogo pesquisável e cadastro do próprio estoque. Visual de catálogo técnico com faixa amarela de paquímetro e cotas vermelhas.">
+<meta name="description" content="Encontre rolamentos, retentores, cruzetas, trizetas, mancais, selos mecânicos, correias e buchas pela medida.">
+<meta name="theme-color" content="#ffd200">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Medida Certa">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#buscar" aria-label="Medida Certa, início">
+    <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" stroke-width="6"/><circle cx="24" cy="24" r="8" fill="none" stroke="currentColor" stroke-width="4"/><g fill="currentColor"><circle cx="24" cy="10.5" r="2.6"/><circle cx="37.5" cy="24" r="2.6"/><circle cx="24" cy="37.5" r="2.6"/><circle cx="10.5" cy="24" r="2.6"/></g></svg>
+    <span><b>Medida Certa</b><small>Catálogo de peças por medida</small></span>
+  </a>
+  <nav class="tabs" id="tabs" aria-label="Seções">
+    <a href="#buscar" data-tab="buscar"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span>Buscar</span></a>
+    <a href="#catalogo" data-tab="catalogo"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h16M4 15h16M4 20h10"/></svg><span>Catálogo</span></a>
+    <a href="#medir" data-tab="medir"><svg viewBox="0 0 24 24"><path d="M3 6h18v4H3zM6 10v9l2 2 1-11M17 10v9l-2 2-1-11"/></svg><span>Como medir</span></a>
+    <a href="#mais" data-tab="mais"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg><span>Estoque</span></a>
+  </nav>
+  <div class="units" role="group" aria-label="Unidade das medidas">
+    <button type="button" data-u="mm">mm</button><button type="button" data-u="pol">pol</button>
+  </div>
+</header>
+
+<main>
+  <section id="v-buscar" class="view" aria-labelledby="h-buscar">
+    <h1 id="h-buscar" class="sr">Buscar peça pela medida</h1>
+    <div class="cats" id="cats" role="tablist" aria-label="Categorias"></div>
+    <div class="work">
+      <div class="pane">
+        <div class="figcard"><div class="fig" id="fig"></div></div>
+        <div class="kindrow">
+          <label for="kind">Tipo</label>
+          <select id="kind"></select>
+        </div>
+        <form id="fields" class="fields" autocomplete="off"></form>
+        <div class="formfoot"><p class="hint" id="hint"></p><button type="button" class="ghost" id="clear">Limpar</button></div>
+        <div class="best" id="best" aria-live="polite"></div>
+      </div>
+      <div class="results">
+        <div class="rhead"><h2 id="rtitle">Resultados</h2><span id="rcount"></span></div>
+        <div id="res" class="rlist"></div>
+        <button type="button" class="more" id="more">Mostrar mais</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-catalogo" class="view" hidden>
+    <div class="phead"><h1>Catálogo</h1><p id="ccount"></p></div>
+    <label class="search" for="q"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+      <input id="q" type="search" placeholder="Código ou medidas: 6205, H308, A42, 25x52x15" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
+    <div class="cats" id="ccats" role="tablist" aria-label="Filtrar categoria"></div>
+    <div id="clist" class="rlist"></div>
+    <button type="button" class="more" id="cmore">Mostrar mais</button>
+  </section>
+
+  <section id="v-medir" class="view" hidden>
+    <div class="hero">
+      <div class="herotext">
+        <h1>Como medir cada peça</h1>
+        <p>Limpe a peça, use um paquímetro e meça cada cota duas vezes em posições diferentes. Escolha a peça abaixo para ver o passo a passo.</p>
+      </div>
+      <div class="fig herofig" id="herofig"></div>
+    </div>
+    <div class="cats" id="mcats" role="tablist" aria-label="Peça"></div>
+    <div id="guide" class="guide"></div>
+  </section>
+
+  <section id="v-mais" class="view" hidden>
+    <div class="phead"><h1>Meu estoque</h1><p>Cadastre peças que o catálogo não tem (trizetas, cruzetas, selos da sua loja). Elas entram na busca por medida.</p></div>
+    <div class="cols">
+      <form id="cform" class="panel" autocomplete="off">
+        <h2>Nova peça</h2>
+        <div class="two">
+          <label>Categoria<select id="ccat"></select></label>
+          <label>Tipo<select id="ckind"></select></label>
+        </div>
+        <label>Código ou nome<input id="ccode" required placeholder="Ex.: Trizeta Gol 1.6 / prateleira B3"></label>
+        <div id="cfields" class="fields"></div>
+        <label>Observação<input id="cnote" placeholder="Marca, aplicação, quantidade"></label>
+        <button class="solid" type="submit">Salvar no estoque</button>
+      </form>
+      <div>
+        <h2 class="lh">Peças cadastradas <span id="mycount"></span></h2>
+        <div id="mylist" class="rlist"></div>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="panel">
+        <h2>Backup do estoque</h2>
+        <p>O estoque fica salvo só neste navegador. Copie o backup para guardar ou passar para outro aparelho.</p>
+        <div class="btns"><button type="button" class="solid" id="bcopy">Copiar backup</button><button type="button" class="ghost" id="bdown">Baixar arquivo</button></div>
+        <label class="file">Importar arquivo <input type="file" id="bfile" accept=".json,application/json"></label>
+        <label for="bpaste">Ou cole o backup aqui</label>
+        <textarea id="bpaste" rows="3" placeholder='[{"cat":"tri", ...}]'></textarea>
+        <button type="button" class="ghost" id="bimp">Importar texto</button>
+      </div>
+      <div class="panel" id="iphone">
+        <h2>Usar o iPhone como servidor</h2>
+        <ol class="steps">
+          <li>Instale o app gratuito <b>a-Shell</b> na App Store.</li>
+          <li>No a-Shell, baixe o servidor (copie e cole):<code>curl -LO https://raw.githubusercontent.com/Rodolfinnrss/vitrine/main/medida-certa/iphone.py</code><button type="button" class="copy" data-copy="curl -LO https://raw.githubusercontent.com/Rodolfinnrss/vitrine/main/medida-certa/iphone.py">Copiar comando</button></li>
+          <li>Ligue o servidor. Na primeira vez ele baixa o app sozinho:<code>python3 iphone.py</code><button type="button" class="copy" data-copy="python3 iphone.py">Copiar comando</button></li>
+          <li>No Safari, abra <b>http://localhost:8080</b>, toque em Compartilhar e em <b>Adicionar à Tela de Início</b>. Abra pelo ícone uma vez com o servidor ligado: depois disso ele abre mesmo sem internet.</li>
+          <li>Outros aparelhos no mesmo Wi-Fi abrem o endereço que o a-Shell mostra, como <b>http://192.168.0.15:8080</b>.</li>
+        </ol>
+        <p class="small">O iOS pausa o a-Shell quando ele sai da tela: para servir outros aparelhos, deixe-o aberto. Para atualizar o app: <code>python3 iphone.py atualizar</code></p>
+      </div>
+    </div>
+    <div class="panel about">
+      <h2>Sobre os dados</h2>
+      <p id="about"></p>
+      <p>Medidas das séries normalizadas ISO (rolamentos e correias), DIN 3760 (retentores), ISO 3547 (buchas autolubrificantes) e tabelas usuais de fabricantes (mancais UC, buchas H e Taper-Lock, conjuntos cônicos em polegada, cruzetas Spicer). Trizetas e selos mecânicos não têm norma dimensional única: o app gera a descrição de compra pela medida e acha as peças do seu estoque. Confirme sempre no catálogo do fabricante antes de comprar.</p>
+    </div>
+  </section>
+</main>
+
+<dialog id="sheet" aria-label="Detalhes da peça"></dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="data.js"></script>
+<script src="fig.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

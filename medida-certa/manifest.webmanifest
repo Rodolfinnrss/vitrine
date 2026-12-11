@@ -1,0 +1,17 @@
+{
+  "name": "Medida Certa: catálogo de peças por medida",
+  "short_name": "Medida Certa",
+  "description": "Rolamentos, retentores, cruzetas, trizetas, mancais, selos mecânicos, correias e buchas pela medida.",
+  "lang": "pt-BR",
+  "start_url": "./#buscar",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffd200",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

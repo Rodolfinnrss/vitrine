@@ -78,6 +78,10 @@ O Flatpak não precisa estar instalado: a Vitrine oferece configurá-lo no prime
 
 Dados, ícones e capturas de tela dos apps pertencem aos seus autores e vêm do [Flathub](https://flathub.org). A Vitrine não é afiliada ao Flathub.
 
+## Também neste repositório
+
+- [`medida-certa/`](medida-certa/): app de navegador para achar rolamentos, retentores, cruzetas, trizetas, mancais, selos, correias e buchas pela medida. Roda no iPhone como servidor (veja o README da pasta).
+
 ## Licença
 
 [MIT](LICENSE)
