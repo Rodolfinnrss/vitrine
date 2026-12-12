@@ -1,5 +1,5 @@
 /* Medida Certa: funciona sem internet depois da primeira abertura. */
-const V = 'medida-certa-v2';
+const V = 'medida-certa-v3';
 const APP = ['./', 'index.html', 'app.css', 'data.js', 'fig.js', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(APP)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

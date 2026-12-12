@@ -174,6 +174,17 @@ textarea{min-height:90px;font:14px ui-monospace,Menlo,monospace;padding:10px}
 .steps{margin:0;padding-left:20px;display:grid;gap:10px}
 .about{margin-bottom:20px}
 
+/* rodapé com telefones */
+.foot{background:var(--blue);color:var(--on);border-top:4px solid var(--acc);padding:24px max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.fin{max-width:1280px;margin:0 auto;display:flex;flex-wrap:wrap;gap:16px 32px;align-items:center;justify-content:space-between}
+.fname{font:800 28px/1.05 "Times New Roman",Times,"Liberation Serif",serif;letter-spacing:.02em;text-transform:uppercase}
+.fname small{display:block;font:500 14px/1.4 Barlow,sans-serif;letter-spacing:0;text-transform:none;opacity:.85;margin-top:6px}
+.phones{display:flex;flex-wrap:wrap;gap:10px}
+.ph{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 16px 8px 12px;border-radius:12px;background:var(--on);color:var(--blue);text-decoration:none;font:700 22px/1.1 "Barlow Condensed","Arial Narrow",sans-serif;white-space:nowrap}
+.ph small{display:block;font:600 13px Barlow,sans-serif;color:var(--acc)}
+.ph svg{width:28px;height:28px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+.ph:hover{background:color-mix(in srgb,var(--on) 88%,var(--acc))}
+
 /* folha de detalhes */
 dialog{border:0;padding:0;margin:auto auto 0;width:min(100%,640px);max-height:92svh;border-radius:18px 18px 0 0;background:var(--bg);color:var(--ink);box-shadow:0 -8px 40px rgba(0,0,0,.25)}
 @media (min-width:700px){dialog{margin:auto;border-radius:18px}}
@@ -196,7 +207,7 @@ dialog::backdrop{background:rgba(10,12,14,.5)}
   .tabs a{flex:1;flex-direction:column;gap:2px;padding:4px 2px;min-height:var(--tab);font-size:13px;color:var(--mut);justify-content:center;border-radius:12px}
   .tabs a[aria-current=page]{background:none;color:var(--blue)}
   .tabs a[aria-current=page] svg{background:var(--blue);color:var(--on);border-radius:12px;width:44px;padding:1px 10px;box-sizing:content-box;height:22px;margin:-1px 0}
-  main{padding-bottom:calc(var(--tab) + 40px + env(safe-area-inset-bottom,0px))}
+  .foot{padding-bottom:calc(var(--tab) + 28px + env(safe-area-inset-bottom,0px))}
   .brand small{display:none}
 }
 @media (max-width:560px){.brand .logo{height:46px}.brand small{display:none}}
