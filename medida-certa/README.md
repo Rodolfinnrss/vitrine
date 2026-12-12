@@ -1,5 +1,6 @@
-# Medida Certa
+# Medida Certa · Satélite Rolamentos
 
+Catálogo da **Satélite Rolamentos** (logo e cores azul royal e vermelho da fachada).
 App de navegador (feito para iPhone) que identifica a peça **pela medida**:
 rolamentos, retentores, cruzetas, trizetas, mancais, selos mecânicos, correias e buchas.
 

@@ -1,10 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="0" fill="#ffd200"/>
-  <g transform="translate(256 256)">
-    <circle r="150" fill="none" stroke="#15181c" stroke-width="46"/>
-    <circle r="64" fill="none" stroke="#15181c" stroke-width="30"/>
-    <g fill="#15181c"><circle cy="-107" r="21"/><circle cx="107" r="21"/><circle cy="107" r="21"/><circle cx="-107" r="21"/><circle cx="75.7" cy="-75.7" r="21"/><circle cx="75.7" cy="75.7" r="21"/><circle cx="-75.7" cy="75.7" r="21"/><circle cx="-75.7" cy="-75.7" r="21"/></g>
-    <path d="M-150 205H150" stroke="#cf2318" stroke-width="12"/>
-    <path d="M-150 205l26-12v24zM150 205l-26-12v24z" fill="#cf2318"/>
+  <rect width="512" height="512" fill="#3a46b5"/>
+  <g transform="translate(2 78) scale(0.74)" fill="#cc1f3a" stroke="#fff" stroke-width="5" stroke-linejoin="round">
+    <path d="M58,36C120,140 200,240 280,286C322,304 372,286 390,220C364,256 302,264 256,241C190,197 122,122 66,36Z"/>
+    <path d="M186,166C138,132 146,94 210,77C300,56 452,60 564,82C452,71 302,74 232,92C186,104 170,134 186,166Z"/>
   </g>
+  <text x="352" y="372" text-anchor="middle" font-family="'Times New Roman',Times,'Liberation Serif',serif" font-size="290" fill="#fff" stroke="#fff" stroke-width="4">S</text>
+  <rect y="472" width="512" height="40" fill="#cc1f3a"/>
 </svg>

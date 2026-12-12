@@ -249,7 +249,7 @@ const caliper = (L, g) => {
   s += `<path class="ol soft" d="${t}"/>`;
   s += `<path class="pt" fill="${g.m}" d="M58,80H96V194L88,204H82Q60,150 58,80Z"/><path class="pt" fill="${g.m}" d="M80,56V30L88,22L96,30V56Z"/>`;
   s += `<path class="pt" fill="${g.m}" d="M198,92V194L206,204H212Q236,150 236,92Z"/><path class="pt" fill="${g.m}" d="M198,46V30L206,22L212,30V46Z"/>`;
-  s += `<rect class="pt" fill="var(--yel)" x="194" y="44" width="110" height="50" rx="9"/><rect class="pt" fill="var(--lcd)" x="220" y="53" width="74" height="28" rx="3"/>`;
+  s += `<rect class="pt" fill="var(--acc)" x="194" y="44" width="110" height="50" rx="9"/><rect class="pt" fill="var(--lcd)" x="220" y="53" width="74" height="28" rx="3"/>`;
   s += `<text class="lcd" x="268" y="74" text-anchor="end">52,00</text><text class="lcdu" x="290" y="74" text-anchor="end">mm</text><circle class="pt" fill="${g.d}" cx="207" cy="86" r="4"/><rect class="pt" fill="${g.m}" x="304" y="65" width="48" height="5"/>`;
   s += ring(147, 141, 51, 41, g.m) + ring(147, 141, 29, 21, g.m) + hole(147, 141, 21);
   for (let i = 0; i < 10; i++) { const a = i / 10 * 2 * Math.PI; s += `<circle class="pt" cx="${n1(147 + 35 * Math.cos(a))}" cy="${n1(141 + 35 * Math.sin(a))}" r="5.2" fill="${g.l}"/>`; }

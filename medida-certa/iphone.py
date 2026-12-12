@@ -64,7 +64,7 @@ if __name__ == "__main__":
     handler.extensions_map.update({".webmanifest": "application/manifest+json", ".js": "text/javascript"})
     servidor = http.server.ThreadingHTTPServer(("", PORT), handler)
     ip = ip_local()
-    print("\nMedida Certa ligado.")
+    print("\nSatélite Rolamentos: catálogo ligado.")
     print("  Neste iPhone:      http://localhost:%d" % PORT)
     if ip:
         print("  Outros aparelhos:  http://%s:%d  (mesmo Wi-Fi)" % (ip, PORT))
