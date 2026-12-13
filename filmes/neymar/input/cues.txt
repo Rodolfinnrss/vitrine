@@ -156,4 +156,4 @@
   1946  1960  momento
   1961  1963  do
   1964  1985  Neymar?
--> neymar-film/src/projects/neymar/words.ts: 157 words, 54 caption chunks, voice ends at frame 1985
+-> remotion/src/projects/neymar/words.ts: 157 words, 54 caption chunks, voice ends at frame 1985

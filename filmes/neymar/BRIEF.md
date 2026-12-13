@@ -4,7 +4,7 @@ Filme feito com a skill `stick-figure-shorts`: personagens de cabeça redonda e 
 
 - **Formato:** 1920×1080, 30 fps, 69,8 s (2095 quadros), H.264 + AAC, mixagem em −14 LUFS.
 - **Final:** pergunta ao espectador ("qual foi o maior momento do Neymar?").
-- **Arquivos:** `out/neymar_v1.mp4`, `out/neymar_v1_sheet.jpg` (folha de contato) e o projeto em `../neymar-film/src/projects/neymar/`.
+- **Arquivos:** `out/neymar_v1.mp4`, `out/neymar_v1_sheet.jpg` (folha de contato) e o projeto em `../remotion/src/projects/neymar/`.
 
 ## Roteiro (como foi enviado à voz)
 

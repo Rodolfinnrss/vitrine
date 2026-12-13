@@ -1,5 +1,5 @@
 {
-  "name": "neymar-film",
+  "name": "filmes-remotion",
   "private": true,
   "scripts": {
     "studio": "remotion studio src/projects/neymar/entry.tsx"
