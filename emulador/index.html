@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Brasa: emulador de Xbox 360</title>
+<meta name="claude:search" content="Brasa é um emulador experimental de Xbox 360 que roda no navegador, inclusive no iPhone. Abre imagens de disco ISO, lê o executável XEX do jogo, mostra cada etapa do boot e executa código PowerPC com um recompilador para JavaScript. Tem um disco de teste com um minijogo de entregas de carro, controles de toque, painel de depuração da CPU e autoteste. Parecido com emuladores de console para PC.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M24 3 L44 15 L44 33 L24 45 L4 33 L4 15 Z" fill="var(--wine)" stroke="var(--accent)" stroke-width="2.5"/>
+      <path d="M24 12 C30 19 33 23 31 29 C29.5 34 26 36 24 36 C20 36 16 32.5 16.5 27.5 C17 23 20 21 21 16 C23 19 24 21 24 23 C26 20 25.5 16 24 12 Z" fill="var(--accent)"/>
+      <path d="M24 26 C26.5 28.5 26.5 32 24 33.5 C21.5 32 21.5 28.5 24 26 Z" fill="var(--glow)"/>
+    </svg>
+    <div>
+      <h1>Brasa</h1>
+      <p>Emulador experimental de Xbox 360, no navegador do iPhone</p>
+    </div>
+  </div>
+  <div class="engine" id="engine">Verificando o motor…</div>
+</header>
+
+<main class="layout">
+  <section class="stage" aria-label="Console emulado">
+    <div class="tv">
+      <canvas id="screen" width="320" height="180" aria-label="Tela do console emulado"></canvas>
+      <div class="idle" id="idle">
+        <strong id="idle-title">Nenhum disco no console</strong>
+        <span id="idle-text">Abra uma ISO ou XEX do seu jogo, ou ligue o disco de teste.</span>
+      </div>
+    </div>
+
+    <div class="stats" aria-live="off">
+      <div><b id="st-fps">0</b><span>quadros/s</span></div>
+      <div title="milhões de instruções PowerPC por segundo"><b id="st-mips">0</b><span>MIPS</span></div>
+      <div title="memória do console em uso"><b id="st-mem">0</b><span>MB RAM</span></div>
+      <div class="st-state"><b id="st-state">parado</b><span>estado</span></div>
+    </div>
+
+    <div class="pad" id="pad">
+      <div class="dpad">
+        <button data-btn="1" class="up" aria-label="Cima">▲</button>
+        <button data-btn="4" class="left" aria-label="Esquerda">◀</button>
+        <button data-btn="8" class="right" aria-label="Direita">▶</button>
+        <button data-btn="2" class="down" aria-label="Baixo">▼</button>
+      </div>
+      <button data-btn="64" class="start" aria-label="Start">START</button>
+      <div class="face">
+        <button data-btn="32" class="b" aria-label="Botão B">B</button>
+        <button data-btn="16" class="a" aria-label="Botão A">A</button>
+      </div>
+    </div>
+
+    <div class="actions">
+      <label class="btn primary" for="file">Abrir ISO ou XEX</label>
+      <input type="file" id="file" class="vh">
+      <button class="btn" id="test-disc">Disco de teste</button>
+      <button class="btn" id="pause" disabled>Pausar</button>
+      <button class="btn" id="reset" disabled>Reiniciar</button>
+    </div>
+    <p class="hint">Teclado: setas, Z (A), X (B), Enter (Start). O arquivo é lido direto do seu aparelho e não é enviado para lugar nenhum.</p>
+  </section>
+
+  <section class="panels">
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="boot" aria-selected="true">Boot</button>
+      <button role="tab" data-tab="disco">Disco</button>
+      <button role="tab" data-tab="cpu">CPU</button>
+      <button role="tab" data-tab="console">Console</button>
+      <button role="tab" data-tab="teste">Autoteste</button>
+      <button role="tab" data-tab="sobre">Sobre</button>
+    </nav>
+
+    <div class="panel" id="tab-boot" role="tabpanel">
+      <h2>Etapas do boot</h2>
+      <p class="lead">Tudo que um jogo precisa para ligar, na ordem. Cada etapa mostra o que o Brasa já faz com o disco carregado.</p>
+      <ol class="stages" id="stages"></ol>
+    </div>
+
+    <div class="panel" id="tab-disco" role="tabpanel" hidden>
+      <h2 id="disc-title">Nenhum disco</h2>
+      <dl class="info" id="disc-info"></dl>
+      <h3>Bibliotecas do sistema que o jogo chama</h3>
+      <div id="imports" class="imports"><p class="muted">Abra um disco para ver.</p></div>
+      <h3>Arquivos do disco</h3>
+      <div class="files">
+        <div class="path" id="path">/</div>
+        <ul id="files"><li class="muted">Abra um disco para ver.</li></ul>
+      </div>
+    </div>
+
+    <div class="panel" id="tab-cpu" role="tabpanel" hidden>
+      <h2>CPU Xenon</h2>
+      <p class="muted">PowerPC de 64 bits, big-endian. Pause o jogo para ver os registradores parados.</p>
+      <div class="cpu-actions">
+        <button class="btn" id="step">Executar 1 instrução</button>
+        <button class="btn" id="step-many">Executar 100 mil</button>
+      </div>
+      <div class="cpu-grid">
+        <div>
+          <h3>Código em volta do PC</h3>
+          <pre class="dis" id="dis">—</pre>
+        </div>
+        <div>
+          <h3>Registradores</h3>
+          <div class="regs" id="regs"></div>
+        </div>
+      </div>
+      <h3>Recompilador</h3>
+      <p id="jit-stats" class="muted">—</p>
+    </div>
+
+    <div class="panel" id="tab-console" role="tabpanel" hidden>
+      <h2>Console</h2>
+      <p class="lead">Saída do programa e mensagens do emulador.</p>
+      <pre class="log" id="log"></pre>
+      <button class="btn" id="clear-log">Limpar</button>
+    </div>
+
+    <div class="panel" id="tab-teste" role="tabpanel" hidden>
+      <h2>Autoteste da CPU</h2>
+      <p class="lead">Roda três programas de teste (inteiros, algoritmos e ponto flutuante) no interpretador e no recompilador, e compara a saída, bit a bit, com a referência gerada pelo qemu.</p>
+      <button class="btn primary" id="run-test">Rodar autoteste</button>
+      <table class="results">
+        <thead><tr><th>Programa</th><th>Interpretador</th><th>Recompilador</th></tr></thead>
+        <tbody id="test-rows"><tr><td colspan="3" class="muted">Ainda não rodou.</td></tr></tbody>
+      </table>
+    </div>
+
+    <div class="panel prose" id="tab-sobre" role="tabpanel" hidden>
+      <h2>O que o Brasa faz hoje</h2>
+      <p>O Brasa é o começo de um emulador de Xbox 360 escrito do zero, que roda dentro do navegador. A parte central já funciona: a CPU. Ela executa código PowerPC 64-bit como o processador Xenon do console. Nos testes, mais de 90 mil instruções aleatórias e 30 programas compilados (no interpretador e no recompilador) deram resultado idêntico ao do qemu, emulador PowerPC de referência.</p>
+      <ul>
+        <li><b>Disco:</b> abre ISOs do Xbox 360 (XGD2, XGD3) direto do app Arquivos, lendo só os pedaços necessários.</li>
+        <li><b>Executável:</b> lê o cabeçalho XEX2 (ID do título, disco, região, bibliotecas importadas) e carrega executáveis sem criptografia.</li>
+        <li><b>CPU:</b> interpretador e recompilador para JavaScript. O iOS proíbe gerar código de máquina, mas o próprio Safari compila o JavaScript gerado.</li>
+        <li><b>Tela e controles:</b> por enquanto uma imagem simples na memória, com controle de toque.</li>
+      </ul>
+      <h2>Por que um jogo comercial ainda não liga</h2>
+      <p>Um jogo como o GTA V para na etapa 3 do boot, e depois dela ainda falta muita coisa:</p>
+      <ol>
+        <li><b>Criptografia.</b> O código dos jogos vem cifrado com uma chave do console. O Brasa não inclui chaves da Microsoft.</li>
+        <li><b>Compressão LZX</b> do executável: ainda não implementada.</li>
+        <li><b>Kernel.</b> Jogos chamam centenas de funções do sistema (arquivos, memória, threads, rede). Aqui elas existem só como chamadas que devolvem 0.</li>
+        <li><b>GPU Xenos.</b> Os gráficos 3D do console precisam de um tradutor de comandos e shaders para WebGL ou WebGPU. Nada disso existe ainda.</li>
+        <li><b>VMX128, 3 núcleos e áudio XMA:</b> as instruções vetoriais estendidas do Xenon, os 6 threads em paralelo e o som.</li>
+        <li><b>Velocidade.</b> O recompilador chega a algo entre 100 e 250 milhões de instruções por segundo, conforme o aparelho. O Xbox 360 executa bilhões, em 3 núcleos.</li>
+      </ol>
+      <p>Para jogar GTA V no iPhone hoje, o caminho real é por streaming: Xbox Cloud Gaming no Safari, Remote Play de um console seu, ou Steam Link de um PC.</p>
+      <h2>Disco de teste</h2>
+      <p>O disco de teste traz o <b>Entrega Expressa</b>, um minijogo original feito para o Brasa. É escrito em C e compilado para PowerPC como um jogo de Xbox 360, empacotado num executável XEX2 e numa ISO no formato do console. Assim ele passa pelo mesmo caminho de boot de um disco de verdade.</p>
+      <p class="muted">Use apenas cópias de jogos que você comprou. O Brasa não baixa, não envia e não guarda o conteúdo dos seus discos.</p>
+    </div>
+  </section>
+</main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
