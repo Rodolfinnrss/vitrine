@@ -61,7 +61,8 @@ export class Kernel {
         cpu.stopReq = true; // devolve o controle até o próximo quadro
         break;
       case 0x101:
-        ret = this.m.buttons >>> 0;
+        ret = (this.m.buttons | this.m.latched) >>> 0;
+        this.m.latched = 0;
         break;
       case 0x102:
         ret = Math.floor(performance.now() - this.start) >>> 0;

@@ -35,6 +35,7 @@ export class Machine {
       c.halted = true;
     };
     this.buttons = 0;
+    this.latched = 0; // botões apertados desde a última leitura (um toque rápido não se perde)
     this.stages = {};
     this.program = null;
     this.exited = null;
@@ -73,6 +74,7 @@ export class Machine {
     this.kernel.reset();
     this.exited = null;
     this.frames = 0;
+    this.latched = 0;
     this.program = null;
     this.stages = {};
     for (const [id] of STAGES) this.stage(id, 'pending');

@@ -333,6 +333,7 @@ import { DISCO_TESTE, AUTOTESTE, ESPERADO, bytes } from './assets.js';
     let b = keys;
     for (const v of held.values()) b |= v;
     machine.buttons = b;
+    machine.latched |= b;
     for (const el of document.querySelectorAll('.pad button')) el.classList.toggle('on', (b & +el.dataset.btn) !== 0);
   }
   const pad = $('pad');
