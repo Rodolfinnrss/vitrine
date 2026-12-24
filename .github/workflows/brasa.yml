@@ -1,0 +1,61 @@
+name: Brasa (iPhone)
+
+on:
+  push:
+    paths: ['brasa/**', '.github/workflows/brasa.yml']
+  pull_request:
+    paths: ['brasa/**', '.github/workflows/brasa.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: brasa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ARM64 é a arquitetura do iPhone: aqui a CPU emulada é comparada com o QEMU.
+  nucleo:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y clang lld ninja-build qemu-user
+      - run: cmake -S brasa/core -B build -G Ninja -DCMAKE_CXX_COMPILER=clang++ && cmake --build build
+      - run: ctest --test-dir build --output-on-failure
+
+  aplicativo:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar para iPhone
+        working-directory: brasa/ios
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project Brasa.xcodeproj -scheme Brasa -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build \
+            | tee "$RUNNER_TEMP/build.log" | grep -E 'error:|warning:|BUILD' || true
+          sed -nE 's#^.*/brasa/([^:]+):([0-9]+):[0-9]+: error: (.*)#::error file=brasa/\1,line=\2::\3#p' "$RUNNER_TEMP/build.log" | sort -u
+          grep -E '^(xcodebuild: )?error:' "$RUNNER_TEMP/build.log" | sort -u | sed 's/^/::error::/' || true
+          grep -q 'BUILD SUCCEEDED' "$RUNNER_TEMP/build.log"
+      - name: Montar o IPA sem assinatura
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload" saida
+          cp -R "$RUNNER_TEMP/dd/Build/Products/Release-iphoneos/Brasa.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/saida/Brasa.ipa" Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Brasa-ipa
+          path: saida/Brasa.ipa
+      - name: Testar no simulador
+        working-directory: brasa/ios
+        run: ./testar-simulador.sh "$GITHUB_WORKSPACE/telas"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Telas
+          path: telas
+          if-no-files-found: ignore
