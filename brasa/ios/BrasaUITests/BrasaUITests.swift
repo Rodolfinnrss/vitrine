@@ -17,7 +17,7 @@ final class BrasaUITests: XCTestCase {
         row.tap()
     }
     private func photo(_ name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())  // a do app sai cortada com a tela deitada
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
