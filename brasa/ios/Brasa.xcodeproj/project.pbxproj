@@ -12,12 +12,23 @@
 		B2A5A0000000000000000005 /* dados.txt in Resources */ = {isa = PBXBuildFile; fileRef = B2A5A0000000000000000006; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		B2A5A0000000000000000100 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B2A5A0000000000000000014 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B2A5A0000000000000000010;
+			remoteInfo = Brasa;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		B2A5A0000000000000000007 /* Brasa.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Brasa.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B2A5A0000000000000000008 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B2A5A0000000000000000002 /* faisca.xex */ = {isa = PBXFileReference; lastKnownFileType = file; name = faisca.xex; path = ../demo/faisca/faisca.xex; sourceTree = "<group>"; };
 		B2A5A0000000000000000004 /* autoteste.xex */ = {isa = PBXFileReference; lastKnownFileType = file; name = autoteste.xex; path = ../demo/autoteste/autoteste.xex; sourceTree = "<group>"; };
 		B2A5A0000000000000000006 /* dados.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = dados.txt; path = ../demo/autoteste/dados.txt; sourceTree = "<group>"; };
+		B2A5A0000000000000000102 /* BrasaUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BrasaUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -38,10 +49,22 @@
 			path = ../core/include;
 			sourceTree = "<group>";
 		};
+		B2A5A0000000000000000103 /* BrasaUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = BrasaUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		B2A5A000000000000000000C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B2A5A0000000000000000104 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -55,6 +78,7 @@
 			isa = PBXGroup;
 			children = (
 				B2A5A0000000000000000009 /* Brasa */,
+				B2A5A0000000000000000103 /* BrasaUITests */,
 				B2A5A000000000000000000A /* core */,
 				B2A5A000000000000000000B /* include */,
 				B2A5A000000000000000000E /* demo */,
@@ -77,6 +101,7 @@
 			isa = PBXGroup;
 			children = (
 				B2A5A0000000000000000007 /* Brasa.app */,
+				B2A5A0000000000000000102 /* BrasaUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -106,6 +131,27 @@
 			productReference = B2A5A0000000000000000007 /* Brasa.app */;
 			productType = "com.apple.product-type.application";
 		};
+		B2A5A0000000000000000107 /* BrasaUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B2A5A0000000000000000108 /* Build configuration list for PBXNativeTarget "BrasaUITests" */;
+			buildPhases = (
+				B2A5A0000000000000000106 /* Sources */,
+				B2A5A0000000000000000104 /* Frameworks */,
+				B2A5A0000000000000000105 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B2A5A0000000000000000101 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				B2A5A0000000000000000103 /* BrasaUITests */,
+			);
+			name = BrasaUITests;
+			productName = BrasaUITests;
+			productReference = B2A5A0000000000000000102 /* BrasaUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -130,6 +176,7 @@
 			projectRoot = "";
 			targets = (
 				B2A5A0000000000000000010 /* Brasa */,
+				B2A5A0000000000000000107 /* BrasaUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -145,6 +192,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B2A5A0000000000000000105 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -155,7 +209,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B2A5A0000000000000000106 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B2A5A0000000000000000101 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B2A5A0000000000000000010 /* Brasa */;
+			targetProxy = B2A5A0000000000000000100 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		B2A5A0000000000000000016 /* Debug */ = {
@@ -247,6 +316,32 @@
 			};
 			name = Release;
 		};
+		B2A5A0000000000000000109 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.brasa.emulador.testes;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Brasa;
+			};
+			name = Debug;
+		};
+		B2A5A000000000000000010A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = app.brasa.emulador.testes;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Brasa;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -264,6 +359,15 @@
 			buildConfigurations = (
 				B2A5A0000000000000000018 /* Debug */,
 				B2A5A0000000000000000019 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B2A5A0000000000000000108 /* Build configuration list for PBXNativeTarget "BrasaUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B2A5A0000000000000000109 /* Debug */,
+				B2A5A000000000000000010A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

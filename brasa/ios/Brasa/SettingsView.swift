@@ -16,7 +16,7 @@ struct SettingsView: View {
                     }
                     Toggle("Vibrar ao tocar", isOn: $haptics)
                 } header: { Text("Controles na tela") } footer: {
-                    Text("Os controles somem quando há um controle Bluetooth conectado.")
+                    Text("Ao usar um controle Bluetooth, os da tela somem. Toque na tela para trazê-los de volta.")
                 }
                 Section("Imagem") {
                     Toggle("Suavizar", isOn: $smooth)

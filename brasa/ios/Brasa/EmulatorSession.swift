@@ -11,14 +11,14 @@ final class EmulatorSession {
     private(set) var log = ""
     private(set) var framesPerSecond = 0
     private(set) var millionsPerSecond = 0
-    private(set) var hasController = false
+    /// Verdadeiro depois que um controle físico é usado; tocar na tela desfaz.
+    private(set) var usingController = false
     var paused = false { didSet { brasa_set_paused(emu, paused) } }
 
     @ObservationIgnored private let emu: OpaquePointer
     @ObservationIgnored private var touchPad = brasa_pad()
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var last = (time: Date(), stats: brasa_stats())
-    @ObservationIgnored private let echo = UserDefaults.standard.string(forKey: "abrir") != nil
 
     init(program: URL) {
         emu = brasa_create()
@@ -36,11 +36,15 @@ final class EmulatorSession {
     }
 
     func setTouch(_ pad: brasa_pad) { touchPad = pad }
+    func showTouchControls() { usingController = false }
 
     /// Chamado a cada atualização da tela: junta o toque com o controle físico.
     func sendInput() {
         var pad = touchPad
+        // Só estar na lista não basta: o iOS às vezes informa controles que ninguém está usando.
         if let g = GCController.current?.extendedGamepad ?? GCController.controllers().first(where: { $0.extendedGamepad != nil })?.extendedGamepad {
+            let sticks = [g.leftThumbstick, g.rightThumbstick].contains { max(abs($0.xAxis.value), abs($0.yAxis.value)) > 0.3 }
+            if !usingController, sticks || g.allButtons.contains(where: \.isPressed) { usingController = true }
             func add(_ on: Bool, _ bit: Int) { if on { pad.buttons |= UInt16(bit) } }
             add(g.dpad.up.isPressed, BRASA_UP); add(g.dpad.down.isPressed, BRASA_DOWN)
             add(g.dpad.left.isPressed, BRASA_LEFT); add(g.dpad.right.isPressed, BRASA_RIGHT)
@@ -73,15 +77,12 @@ final class EmulatorSession {
             millionsPerSecond = Int(Double(stats.instructions - last.stats.instructions) / dt / 1e6)
             last = (now, stats)
         }
-        let connected = GCController.controllers().contains { $0.extendedGamepad != nil }
-        if connected != hasController { hasController = connected }
+        if usingController, !GCController.controllers().contains(where: { $0.extendedGamepad != nil }) { usingController = false }
 
         let status = brasa_get_status(emu)
         var bytes = [CChar](repeating: 0, count: 8192)
         while case let n = brasa_take_log(emu, &bytes, bytes.count), n > 0 {
-            let text = String(decoding: bytes[..<n].map { UInt8(bitPattern: $0) }, as: UTF8.self)
-            log += text
-            if echo { print(text, terminator: "") }
+            log += String(decoding: bytes[..<n].map { UInt8(bitPattern: $0) }, as: UTF8.self)
         }
         if log.count > 60_000 { log = String(log.suffix(40_000)) }
         switch status {
@@ -94,6 +95,5 @@ final class EmulatorSession {
     private func finish(_ end: State) {
         state = end
         timer?.invalidate()
-        if echo { print("ESTADO: \(end)"); fflush(stdout) }
     }
 }

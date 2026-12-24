@@ -125,6 +125,7 @@ static void begin(void) {
   player = (Body){W / 2, H / 2, 0, 0, 0};
   heat = 1; score = 0; combo = 0; ash_count = 0; playing = 1; hurt = 0;
   place_spark(); add_ash(); add_ash();
+  DbgPrint("Partida iniciada\n");
 }
 
 static void step(const PadState* pad) {
@@ -175,7 +176,7 @@ static void step(const PadState* pad) {
       burst(player.x, player.y, 14, 3);
     }
   }
-  if (heat <= 0) { heat = 0; playing = 0; if (score > best) best = score; burst(player.x, player.y, 90, 6); }
+  if (heat <= 0) { heat = 0; playing = 0; if (score > best) best = score; burst(player.x, player.y, 90, 6); DbgPrint("Fim da partida: %d pontos\n", (int)score); }
 }
 
 static void background(float yaw, float pitch) {

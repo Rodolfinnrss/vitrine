@@ -19,7 +19,17 @@ final class TouchPadView: UIView {
     var onChange: ((brasa_pad) -> Void)?
 
     private enum Control: Hashable { case leftStick, rightStick, dpad, button(Int), leftTrigger, rightTrigger }
-    private struct Item { let control: Control; var frame: CGRect; let label: String; let round: Bool }
+    private struct Item {
+        let control: Control; let frame: CGRect; let label: String; let round: Bool
+        var spokenName: String {
+            switch control {
+            case .leftStick: "Alavanca esquerda"
+            case .rightStick: "Alavanca direita"
+            case .dpad: "Direcional"
+            default: "Botão \(label)"
+            }
+        }
+    }
 
     private var items: [Item] = []
     private var touches: [UITouch: Control?] = [:]
@@ -35,9 +45,6 @@ final class TouchPadView: UIView {
         isMultipleTouchEnabled = true
         isOpaque = false
         contentMode = .redraw
-        isAccessibilityElement = true
-        accessibilityLabel = "Controles do jogo"
-        accessibilityTraits = .allowsDirectInteraction
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) não é usado") }
 
@@ -74,6 +81,13 @@ final class TouchPadView: UIView {
             Item(control: .button(Int(BRASA_BACK)), frame: box(midX - 46 * k, bottomY, 76, 30), label: "BACK", round: false),
             Item(control: .button(Int(BRASA_START)), frame: box(midX + 46 * k, bottomY, 76, 30), label: "START", round: false),
         ]
+        accessibilityElements = items.map { item in
+            let element = UIAccessibilityElement(accessibilityContainer: self)
+            element.accessibilityLabel = item.spokenName
+            element.accessibilityTraits = [.button, .allowsDirectInteraction]
+            element.accessibilityFrameInContainerSpace = item.frame
+            return element
+        }
         setNeedsDisplay()
     }
 

@@ -1,10 +1,10 @@
 #!/bin/bash
-# Compila para o simulador, roda o autoteste dentro do app e fotografa as telas.
+# Roda os testes de interface no simulador e salva as capturas de tela.
 # Uso: testar-simulador.sh <pasta de saída>
 set -euo pipefail
 cd "$(dirname "$0")"
 out=${1:?informe a pasta de saída}; mkdir -p "$out"; out=$(cd "$out" && pwd)
-dd=$(mktemp -d); app=app.brasa.emulador
+tmp=$(mktemp -d)
 
 sim=$(xcrun simctl list devices available -j | python3 -c '
 import json, sys
@@ -12,20 +12,24 @@ runtimes = json.load(sys.stdin)["devices"]
 phones = [(r, d) for r, l in runtimes.items() if "iOS" in r for d in l if d["name"].startswith("iPhone")]
 version = lambda r: [int(x) for x in r.rsplit("iOS-", 1)[1].split("-")]
 print(max(phones, key=lambda p: (version(p[0]), "Pro" in p[1]["name"]))[1]["udid"])')
-xcrun simctl boot "$sim" || true
-xcodebuild -project Brasa.xcodeproj -scheme Brasa -configuration Release -destination "id=$sim" -derivedDataPath "$dd" CODE_SIGNING_ALLOWED=NO build > "$out/build.log" 2>&1 \
-  || { grep -E 'error:' "$out/build.log" | sort -u | head -20; exit 1; }
-xcrun simctl bootstatus "$sim" -b > /dev/null
-xcrun simctl install "$sim" "$dd/Build/Products/Release-iphonesimulator/Brasa.app"
 
-shot() { sleep "$2"; xcrun simctl io "$sim" screenshot --type=png "$out/$1.png" > /dev/null; }
-xcrun simctl launch "$sim" $app; shot biblioteca 6
-xcrun simctl launch --terminate-running-process "$sim" $app -abrir faisca -mostrarDesempenho YES; shot faisca 6
+status=0
+xcodebuild test -project Brasa.xcodeproj -scheme Brasa -destination "id=$sim" -derivedDataPath "$tmp/dd" \
+  -resultBundlePath "$tmp/resultado.xcresult" > "$out/teste.log" 2>&1 || status=$?
+grep -E 'error:|Test Case.*(passed|failed)|\*\* TEST' "$out/teste.log" | sort -u | head -40 || true
+if [ $status != 0 ]; then
+  grep -E 'error:' "$out/teste.log" | sed -E 's/^.*error: //' | sort -u | head -8 | sed 's/^/::error::/'
+fi
 
-xcrun simctl launch --terminate-running-process --console-pty "$sim" $app -abrir autoteste > "$out/autoteste.log" 2>&1 &
-pid=$!
-for _ in $(seq 40); do grep -q 'ESTADO:' "$out/autoteste.log" && break; sleep 1; done
-shot autoteste 1
-xcrun simctl terminate "$sim" $app || true; wait $pid || true
-cat "$out/autoteste.log"
-grep -qE 'RESULTADO: 0 de [0-9]+ com falha' "$out/autoteste.log" || { echo "::error::O autoteste falhou dentro do app"; exit 1; }
+xcrun xcresulttool export attachments --path "$tmp/resultado.xcresult" --output-path "$tmp/anexos" > /dev/null || true
+python3 - "$tmp/anexos" "$out" <<'P'
+import json, os, shutil, sys
+src, dst = sys.argv[1:]
+if os.path.exists(f'{src}/manifest.json'):
+    for test in json.load(open(f'{src}/manifest.json')):
+        for a in test['attachments']:
+            name = a.get('suggestedHumanReadableName', a['exportedFileName'])
+            shutil.copy(f"{src}/{a['exportedFileName']}", f"{dst}/{name.split('_')[0].removesuffix('.png')}{os.path.splitext(a['exportedFileName'])[1]}")
+P
+ls "$out"
+exit $status

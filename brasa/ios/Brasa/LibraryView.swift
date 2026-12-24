@@ -54,12 +54,6 @@ struct LibraryView: View {
             Button("OK") {}
         } message: { Text($0) }
         .onChange(of: phase) { if phase == .active { library.refresh() } }
-        .onAppear {
-            // "-abrir faisca" na linha de comando abre direto; usado nos testes automáticos.
-            if let file = UserDefaults.standard.string(forKey: "abrir") {
-                playing = Library.bundled.first { $0.url.deletingPathExtension().lastPathComponent == file }
-            }
-        }
     }
 
     private func row(_ program: Program) -> some View {
@@ -74,7 +68,9 @@ struct LibraryView: View {
                 Image(systemName: "play.fill").foregroundStyle(Theme.ember).accessibilityHidden(true)
             }
             .padding(.vertical, 4)
+            .contentShape(.rect)
         }
+        .buttonStyle(.plain)  // sem isto, o texto secundário herda o laranja e fica ilegível
         .listRowBackground(Theme.ash)
     }
 

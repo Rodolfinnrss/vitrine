@@ -60,7 +60,9 @@ private struct Player: View {
     }
 
     @ViewBuilder private var pad: some View {
-        if session.hasController { Color.clear } else {
+        if session.usingController {
+            Color.clear.contentShape(.rect).onTapGesture { session.showTouchControls() }
+        } else {
             TouchPad(session: session, haptics: haptics).opacity(opacity)
         }
     }
@@ -83,18 +85,18 @@ private struct Player: View {
 
     private var pauseMenu: some View {
         panel(title: program.name) {
-            Button("Continuar") { menu = false; session.paused = false }.buttonStyle(.borderedProminent).foregroundStyle(.black)
-            Button("Reiniciar", action: restart)
-            Button("Ver registro") { showLog = true }
-            Button("Sair") { dismiss() }
+            Button { menu = false; session.paused = false } label: { wide("Continuar") }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+            Button(action: restart) { wide("Reiniciar") }
+            Button { showLog = true } label: { wide("Ver registro") }
+            Button { dismiss() } label: { wide("Sair") }
         }
     }
 
     private var ending: some View {
         panel(title: failure == nil ? "O programa terminou" : "O programa parou", message: failure) {
-            Button("Voltar à biblioteca") { dismiss() }.buttonStyle(.borderedProminent).foregroundStyle(.black)
-            Button("Abrir de novo", action: restart)
-            Button("Ver registro") { showLog = true }
+            Button { dismiss() } label: { wide("Voltar à biblioteca") }.buttonStyle(.borderedProminent).foregroundStyle(.black)
+            Button(action: restart) { wide("Abrir de novo") }
+            Button { showLog = true } label: { wide("Ver registro") }
         }
     }
     private var failure: String? { if case .failed(let why) = session.state { why } else { nil } }
@@ -115,6 +117,8 @@ private struct Player: View {
             .padding()
         }
     }
+
+    private func wide(_ title: String) -> some View { Text(title).frame(maxWidth: .infinity) }
 
     private func pause() {
         guard session.state == .running else { return }

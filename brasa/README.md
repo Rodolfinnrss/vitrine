@@ -35,7 +35,7 @@ Com uma conta Apple gratuita, o app vence em 7 dias e precisa ser reinstalado.
 - **Faísca**: o jogo de demonstração. Você é uma brasa que esfria; colha as faíscas e fuja da cinza.
 - **Autoteste**: confere o núcleo no seu aparelho. No fim, veja o registro.
 - **+** importa um `.xex` ou uma pasta. Também dá para copiar pelo app Arquivos, em *No Meu iPhone › Brasa*.
-- Controles Bluetooth funcionam, e os da tela somem quando há um conectado.
+- Controles Bluetooth funcionam. Ao usar um, os da tela somem; toque na tela para trazê-los de volta.
 
 ## Desenvolver
 
@@ -53,7 +53,7 @@ ctest --test-dir build --output-on-failure
 build/run_xex demo/faisca/faisca.xex 10     # roda sem tela por 10 segundos
 ```
 
-No Mac, `ios/testar-simulador.sh telas` compila, roda o autoteste dentro do app e salva capturas de tela. O GitHub faz tudo isso a cada envio.
+No Mac, `ios/testar-simulador.sh telas` compila, usa o app como uma pessoa usaria (toca nos botões, gira a tela, roda o autoteste) e salva capturas de tela. O GitHub faz tudo isso a cada envio.
 
 ## Próximos passos
 
