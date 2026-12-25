@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Horda 99</title>
+<style>/*ESTILO*/</style>
+</head>
+<body>
+<canvas id="tela" aria-label="Campo de batalha"></canvas>
+<div id="alerta"></div>
+<header id="hud">
+  <span id="nivel">Fase 1</span>
+  <div id="horda"><i></i><b>0</b></div>
+  <button id="pausa" aria-label="Pausar"><svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM13 4h4v16h-4z"/></svg></button>
+</header>
+<div id="base"><i></i><b>Base</b></div>
+<div id="dica"></div>
+
+<section id="inicio" class="painel">
+  <div class="topo"><span class="moedas"><i></i><b></b></span><button id="mudo" aria-label="Som"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9z"/><path class="onda" d="M15 8.5a5 5 0 0 1 0 7M17.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="risca" d="M15.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+  <h1><span>Horda</span><em>99</em></h1>
+  <p id="faseInicio"></p>
+  <div id="arraste"><div class="trilho"><i></i></div><span>Arraste para jogar</span></div>
+  <div id="loja"></div>
+</section>
+
+<section id="fim" class="painel" hidden>
+  <div class="cartao">
+    <h2></h2><p></p>
+    <div class="ganho"><i></i><b></b></div>
+    <button id="segue"></button>
+  </div>
+</section>
+
+<section id="pausado" class="painel" hidden>
+  <div class="cartao">
+    <h2>Pausa</h2>
+    <button id="volta">Continuar</button>
+    <button id="recomeca" class="fraco">Recomeçar a fase</button>
+    <button id="mudo2" class="fraco"></button>
+  </div>
+</section>
+<script>/*CODIGO*/</script>
+</body>
+</html>

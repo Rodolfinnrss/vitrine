@@ -1,0 +1,15 @@
+{
+  "name": "horda99",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node construir.mjs",
+    "test": "node --test \"testes/*.test.mjs\""
+  },
+  "devDependencies": {
+    "@fontsource/titan-one": "^5.0.0",
+    "esbuild": "^0.25.0",
+    "three": "^0.180.0"
+  }
+}
