@@ -10,7 +10,7 @@ const FASES = [
   // 4: primeiro gigante.
   { linhas: 290, vel: 0.65, vida: 3.8, furia: 0.04, portoes: [{ x: 0, larg: 10, mult: 80 }], gigantes: 1 },
   // 5: dois portões trocando de lado; só um vale a pena.
-  { linhas: 300, vel: 0.65, vida: 4.0, furia: 0.04, portoes: [{ x: -2.5, larg: 4.6, mult: 99, amp: 2.5, ritmo: 0.4, fase: 0 }, { x: 2.5, larg: 4.6, mult: 5, amp: 2.5, ritmo: 0.4, fase: 0, espelho: true }] },
+  { linhas: 300, vel: 0.65, vida: 3.6, furia: 0.04, portoes: [{ x: -2.5, larg: 4.6, mult: 99, amp: 2.5, ritmo: 0.3 }, { x: 2.5, larg: 4.6, mult: 5, amp: 2.5, ritmo: 0.3 }] },
   // 6: horda rápida.
   { linhas: 300, vel: 0.9, vida: 4.2, furia: 0.04, portoes: [{ x: 0, larg: 10, mult: 90 }] },
   // 7: três gigantes.
@@ -31,7 +31,7 @@ export function fase(n) {
     furia: base.furia * (1 + volta * 0.12),
     vel: base.vel * (1 + volta * 0.06),
     vida: base.vida * (1 + volta * 0.16),
-    portoes: base.portoes.map((p) => ({ amp: 0, ritmo: 0, fase: 0, espelho: false, ...p })),
+    portoes: base.portoes.map((p) => ({ amp: 0, ritmo: 0, ...p })),
     placas: 40,
   };
 }

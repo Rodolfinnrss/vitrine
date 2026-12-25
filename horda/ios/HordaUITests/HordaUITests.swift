@@ -35,6 +35,6 @@ final class HordaUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Continuar"].waitForExistence(timeout: 10), "a pausa não abriu")
         foto("5-pausa")
         app.buttons["Continuar"].tap()
-        XCTAssertTrue(app.buttons["Continuar"].waitForNonExistence(withTimeout: 10), "a pausa não fechou")
+        XCTAssertTrue(app.buttons["Continuar"].waitForNonExistence(timeout: 10), "a pausa não fechou")
     }
 }

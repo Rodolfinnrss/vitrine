@@ -137,7 +137,8 @@ export class Sim {
     this.arqueiro(dt);
     for (const p of this.portoes) {
       p.brilho = Math.max(0, p.brilho - dt * 3.2);
-      if (p.amp) p.x = p.x0 * (p.espelho || p.x0 ? Math.cos(this.t * p.ritmo * 2) : 1) + (p.x0 ? 0 : p.amp * Math.sin(this.t * p.ritmo * 2));
+      // Portão do meio vai e vem; portões laterais ficam parados e trocam de lado depressa.
+      if (p.amp) p.x = p.x0 ? p.x0 * lim(Math.cos(this.t * p.ritmo * 2) * 4, -1, 1) : p.amp * Math.sin(this.t * p.ritmo * 2);
     }
     if (this.estado === 'jogando') {
       if (this.vivos <= 0) this.termina('vitoria');

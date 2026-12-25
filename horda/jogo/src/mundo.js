@@ -118,7 +118,7 @@ export class Mundo {
   // Portões: um painel por portão da fase.
   montaPortoes(lista) {
     for (const p of this.portoes) this.cena.remove(p.g);
-    this.portoes = lista.map((c) => {
+    this.portoes = lista.map((c, i) => {
       const g = new THREE.Group(), H = 1.95, L = c.larg - 0.5, bom = c.mult >= 20;
       const cores = bom ? ['#8a12f0', '#a02cff', '#ff8df7'] : ['#d9630a', '#ff8a1f', '#ffd9a0'];
       const map = tela(1024, Math.round((1024 * H) / L), (k, w, h) => {
@@ -136,7 +136,8 @@ export class Mundo {
       brilho.position.set(0, H / 2 + 0.05, 0.02); brilho.renderOrder = 5;
       const postes = new THREE.Mesh(mergeGeometries([-1, 1].flatMap((l) => [cx(0.26, H + 0.2, 0.26, l * (L / 2 + 0.12), H / 2, 0, '#8a4a22'), cx(0.36, 0.2, 0.36, l * (L / 2 + 0.12), H + 0.12, 0, '#c9c4cc'), cx(0.36, 0.2, 0.36, l * (L / 2 + 0.12), 0.08, 0, '#c9c4cc')])), this.mat);
       postes.castShadow = true;
-      inclina.add(painel, brilho, letra, postes); g.add(inclina); this.cena.add(g);
+      inclina.add(painel, brilho, letra, postes); g.add(inclina);
+      g.position.z = -0.45 * i; // ao se cruzarem, o primeiro da lista fica na frente: é ele que vale this.cena.add(g);
       return { g, brilho, letra };
     });
   }

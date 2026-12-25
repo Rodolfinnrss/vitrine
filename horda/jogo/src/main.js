@@ -243,7 +243,10 @@ addEventListener('pointermove', (e) => {
   // Bateu na borda: recomeça a contar dali, para a volta responder na hora.
   if (Math.abs(sim.alvo) > X_MAX) { sim.alvo = Math.sign(sim.alvo) * X_MAX; dedo.a = sim.alvo; dedo.x = e.clientX; }
 });
-for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { if (dedo && e.pointerId === dedo.id) dedo = null; });
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { 
+  if (dedo && e.pointerId === dedo.id) dedo = null;
+  if (estado === 'jogo') liga(); // o iOS pode só liberar o áudio quando o dedo levanta
+});
 document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 addEventListener('keydown', (e) => { if (estado === 'jogo' && /Arrow(Left|Right)/.test(e.key)) sim.alvo = Math.max(-X_MAX, Math.min(X_MAX, sim.alvo + (e.key === 'ArrowLeft' ? -0.9 : 0.9))); });
